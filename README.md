@@ -1,77 +1,123 @@
-# Folio
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="Folio — a local-first Markdown workspace" width="100%">
+</p>
 
-Folio is a local-first Markdown notes app for macOS. It can either manage its own note library or open an existing folder as a workspace, so your Markdown files stay where they are and remain editable in any other editor.
+<h1 align="center">Folio</h1>
 
-This is a personal project, not an official Inkdrop product.
+<p align="center">
+  <em>Your space to think. A local-first Markdown workspace that opens the folders you already have.</em>
+</p>
 
-## Features
+<p align="center">
+  <img alt="JavaScript" src="https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black">
+  <img alt="Electron 45" src="https://img.shields.io/badge/Electron%2045-47848F?style=for-the-badge&logo=electron&logoColor=white">
+  <img alt="React 19" src="https://img.shields.io/badge/React%2019-61DAFB?style=for-the-badge&logo=react&logoColor=black">
+  <img alt="Vite 6" src="https://img.shields.io/badge/Vite%206-646CFF?style=for-the-badge&logo=vite&logoColor=white">
+  <img alt="CodeMirror 6" src="https://img.shields.io/badge/CodeMirror%206-1E88E5?style=for-the-badge">
+  <img alt="macOS" src="https://img.shields.io/badge/macOS-000000?style=for-the-badge&logo=apple&logoColor=white">
+  <img alt="Version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-8B5CF6?style=for-the-badge">
+  <img alt="Status: active" src="https://img.shields.io/badge/status-active-2EA043?style=for-the-badge">
+</p>
 
-- **Folder workspaces** — open any folder with the native picker; Markdown files and subfolders are loaded as notes and nested notebooks. Recently opened folders are remembered and the last workspace reopens on launch.
-- **Direct file editing** — edits autosave straight back to the original `.md` files. New notes become plain Markdown files; new notebooks become directories.
-- **Private library mode** — notes can also live in the app's own library, stored locally in the application data directory.
-- **Markdown editor** — CodeMirror editor with syntax highlighting, GFM preview, split view, and a formatting toolbar.
-- **Organisation** — nested notebooks, tags, statuses, pinning, search, sorting, and trash. Metadata for folder workspaces is stored separately from your Markdown files.
-- **Backups** — import Markdown files, export a note or the whole library as Markdown/JSON, and restore a JSON backup.
-- **Themes** — warm, paper, graphite, Nord, and forest palettes.
-- **Collapsible panels** — the navigation sidebar and note list can be hidden independently.
-- **Conflict protection** — saves carry a revision header, so a stale tab cannot overwrite newer edits.
+---
 
-Keyboard shortcuts: `Cmd/Ctrl+N` new note, `Cmd/Ctrl+K` search, `Cmd/Ctrl+E` cycle editor modes, `Cmd/Ctrl+S` save now.
+## Overview
 
-## Technology
+Folio is a desktop Markdown notes app built for people who keep their notes as plain files. Open any folder and Folio treats it as a workspace: Markdown files become notes, subdirectories become nested notebooks, and everything you edit is written straight back to the original `.md` files. No account, no sync service, no proprietary format.
 
-- Electron 45 (sandboxed renderer, no Node integration)
-- Node HTTP server with a small JSON/filesystem API
-- React 19 + Vite 6
-- CodeMirror 6, react-markdown, remark-gfm, rehype-highlight
-- lucide-react icons
-- Playwright for end-to-end tests, electron-builder for packaging
+It also ships with a self-contained local library for notes that don't belong to a folder yet. Workspace metadata (tags, statuses, pins, trash) lives alongside the app's data, so your Markdown stays clean and readable in any other editor.
 
-## Requirements
+## Application preview
 
-Node.js 20 or newer and npm.
+<p align="center">
+  <img src="docs/assets/screenshots/main-interface.png" alt="Folio main window with sidebar, note list and split Markdown editor" width="100%">
+  <br>
+  <sub>Split editor and live preview, with notebooks, tags and statuses in the sidebar.</sub>
+</p>
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/assets/screenshots/workspace-switcher.png" alt="Workspace switcher in the sidebar footer" width="100%">
+      <br>
+      <sub>Switch between opened folders or return to the local library.</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/assets/screenshots/focused-editor.png" alt="Editor with the note list collapsed" width="100%">
+      <br>
+      <sub>Collapse either side panel to give the editor more room.</sub>
+    </td>
+  </tr>
+</table>
+
+## Key features
+
+- **Folder workspaces** — open any directory with the native macOS picker. Markdown files and subfolders are loaded automatically, and the last workspace reopens on launch.
+- **Edits in place** — changes are written directly to the source `.md` files. New notes become plain Markdown files; new notebooks become directories.
+- **Markdown editor** — CodeMirror 6 with syntax highlighting, GFM preview, split view and a formatting toolbar.
+- **Organisation** — nested notebooks, tags, statuses, pinning, search, sorting and trash.
+- **Local library** — keep notes inside the app when they don't belong to a folder; switch between modes from the same sidebar.
+- **Backups** — import Markdown, export a note or the whole library, and restore JSON backups.
+- **Themes** — warm charcoal, paper, graphite, Nord and forest palettes.
+- **Conflict protection** — revision-checked saves stop a stale window from overwriting newer edits.
+- **Private by design** — the server binds to `127.0.0.1`, the renderer is sandboxed, and there is no telemetry.
+
+Keyboard shortcuts: `Cmd/Ctrl+N` new note · `Cmd/Ctrl+K` search · `Cmd/Ctrl+E` cycle editor modes · `Cmd/Ctrl+S` save now.
+
+## Technology stack
+
+| Layer | Choice |
+| --- | --- |
+| Desktop shell | Electron 45 with a sandboxed renderer |
+| Backend | Node HTTP server with a small JSON/filesystem API |
+| UI | React 19 and Vite 6 |
+| Editor | CodeMirror 6 |
+| Markdown | react-markdown, remark-gfm, rehype-highlight |
+| Icons | lucide-react |
+| Testing | node:test and Playwright |
+| Packaging | electron-builder |
 
 ## Installation
 
-```sh
+Requires Node.js 20 or newer.
+
+```bash
+git clone <repository-url>
+cd folio
 npm install
 ```
 
 ## Development
 
-```sh
-npm run dev     # Vite dev server on 127.0.0.1:5173
-npm start       # API/server on 127.0.0.1:4317
+Run the API server and Vite together:
+
+```bash
+npm start   # server on 127.0.0.1:4317
+npm run dev # Vite dev server, proxies /api to the backend
 ```
 
-Run both while developing; Vite proxies `/api` requests to the backend. To use the built renderer with the local server:
+To use the built renderer without Vite:
 
-```sh
+```bash
 npm run build
 npm start       # http://127.0.0.1:4317
+npm run desktop # build, then launch the Electron shell
 ```
 
-To run the packaged Electron shell against a local build:
+Run the test suites with:
 
-```sh
-npm run desktop
+```bash
+npm test          # server and storage tests
+npm run test:e2e  # Playwright browser tests
 ```
 
-## Build
+## Building for macOS
 
-```sh
-npm run build      # build the renderer into dist/
-npm run build:mac  # build and package release/mac-arm64/Folio.app
+```bash
+npm run build:mac
 ```
 
-## Tests
-
-```sh
-npm test           # server and storage tests (node:test)
-npm run test:e2e   # Playwright browser tests
-```
-
-The end-to-end tests need a Chromium install (`npx playwright install chromium`) and an isolated temporary library. `scripts/desktop-smoke.mjs` exercises the packaged app with a temporary user data directory.
+The packaged app is written to `release/mac-arm64/Folio.app`. The build is unsigned; distribute it only to people who are comfortable opening an unsigned app.
 
 ## Project structure
 
@@ -83,14 +129,14 @@ src/main.jsx           React app: notes, workspaces, sidebar, editor shell
 src/Editor.jsx         CodeMirror editor wrapper
 src/style.css          Application styles and themes
 build/                 App icon source and rendered PNG
-e2e/                   Playwright browser tests
-test/server.test.mjs   Server tests
-scripts/               Manual smoke tests
+docs/assets/           Banner and screenshots used by this README
+e2e/                   Playwright end-to-end tests
+test/                  Server and storage tests
+scripts/               Manual desktop smoke test
 ```
 
-## Data and configuration
+Data notes: the desktop app stores its data in `~/Library/Application Support/Folio` (override with `FOLIO_USER_DATA`). Library mode persists to `library.json`; workspace mode reads and writes your Markdown files in place and keeps only metadata in the app data directory.
 
-- Desktop app data lives in `~/Library/Application Support/Folio` (override with `FOLIO_USER_DATA`).
-- In library mode notes are saved to `library.json`; in workspace mode only per-folder metadata is stored there. Markdown files are read and written in place.
-- Optional environment variables: `DATA_DIR` (data directory), `PORT` (server port, default 4317), `FOLIO_USER_DATA` (Electron user data directory).
-- There is no account, sync, or encryption. Anyone with access to the files can read the notes.
+## License
+
+No license has been added to this repository yet. It is a private project; add a license before distributing or accepting contributions.
