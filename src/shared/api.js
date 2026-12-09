@@ -5,7 +5,7 @@
  * saves must echo that revision back to avoid overwriting a newer write from
  * another window. Errors are normalised into ApiError with the server message.
  */
-import {API, REVISION_HEADER} from './constants.js';
+import {API, IF_MATCH_HEADER, REVISION_HEADER} from './constants.js';
 
 /**
  * @typedef {{path: string, name: string}} WorkspaceSummary
@@ -42,7 +42,7 @@ async function requestJson(endpoint, {method = 'GET', body, ifMatch} = {}) {
   /** @type {Record<string,string>} */
   const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  if (ifMatch !== undefined) headers[REVISION_HEADER] = ifMatch;
+  if (ifMatch !== undefined) headers[IF_MATCH_HEADER] = ifMatch;
 
   const response = await fetch(endpoint, {
     method,

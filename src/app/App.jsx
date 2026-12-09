@@ -1,0 +1,588 @@
+/**
+ * Application shell.
+ *
+ * Runs in the renderer and owns the cross-cutting state: which note is selected,
+ * the active filter, editor mode/theme, modals, workspace switching and the
+ * keyboard shortcuts. Presentational panels live in features/* and receive data
+ * plus callbacks, so layout code stays easy to scan.
+ */
+import React, {useEffect, useRef, useState} from 'react';
+import {BookOpen, X} from 'lucide-react';
+import Sidebar from './../features/sidebar/Sidebar.jsx';
+import NoteListPanel from './../features/notes/NoteListPanel.jsx';
+import EditorPane from './../features/editor/EditorPane.jsx';
+import EditModal from './../features/modals/EditModal.jsx';
+import SettingsModal from './../features/settings/SettingsModal.jsx';
+import IconButton from './../components/IconButton.jsx';
+import {useLibrary} from './../hooks/useLibrary.js';
+import {createSeedData} from './../shared/seed.js';
+import {uid, stamp, downloadFile, tagColorFor, notebookColorFor} from './../shared/ui.js';
+import {selectVisibleNotes} from './../features/notes/selectVisibleNotes.js';
+import {openWorkspace, pickFolderViaApi, fetchWorkspaces, closeWorkspace, fetchLibrary} from './../shared/api.js';
+
+const NARROW_WINDOW_MAX_WIDTH = 850;
+const DUPLICATE_TITLE_SUFFIX = ' (copy)';
+
+/** Tracks the edit → split → preview → edit cycle used by the toolbar and ⌘E. */
+function nextEditorMode(mode) {
+  if (mode === 'edit') return 'split';
+  if (mode === 'split') return 'preview';
+  return 'edit';
+}
+
+export default function App() {
+  // --- Selection, filtering and UI state ---
+  const [selectedId, setSelectedId] = useState('welcome');
+  const [filter, setFilter] = useState({kind: 'all'});
+  const [query, setQuery] = useState('');
+  const [mode, setMode] = useState(localStorage.getItem('mode') || 'split');
+  const [theme, setTheme] = useState(localStorage.getItem('theme') || 'warm');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [noteMenuOpen, setNoteMenuOpen] = useState(false);
+  const [collapsedNotebooks, setCollapsedNotebooks] = useState({});
+  const [sort, setSort] = useState('updated');
+  const [modal, setModal] = useState(null);
+  const [modalValue, setModalValue] = useState('');
+  const [modalParent, setModalParent] = useState('');
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [isNoteListOpen, setIsNoteListOpen] = useState(true);
+  const [workspace, setWorkspace] = useState(null);
+  const [recentWorkspaces, setRecentWorkspaces] = useState([]);
+  const [isWorkspaceMenuOpen, setIsWorkspaceMenuOpen] = useState(false);
+
+  // --- Refs shared with the editor and file inputs ---
+  const editorRef = useRef(null);
+  const searchInputRef = useRef(null);
+  const importInputRef = useRef(null);
+  const restoreInputRef = useRef(null);
+  const isExclusiveOperation = useRef(false);
+
+  // --- Library persistence (loading, autosave, revisions) ---
+  function applyStoredPreferences(preferences) {
+    if (preferences?.theme) setTheme(preferences.theme);
+    if (preferences?.mode) setMode(preferences.mode);
+  }
+
+  const {
+    library: db,
+    saveStatus,
+    error,
+    setError,
+    change,
+    flush,
+    setPreference,
+    replaceLibrary,
+    overwriteLibrary,
+  } = useLibrary({
+    createSeedData,
+    applyPreferences: applyStoredPreferences,
+    exclusiveRef: isExclusiveOperation,
+  });
+
+  // --- Theme and editor mode are remembered between launches ---
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem('theme', theme);
+    setPreference('theme', theme);
+  }, [theme]);
+
+  useEffect(() => {
+    localStorage.setItem('mode', mode);
+    setPreference('mode', mode);
+  }, [mode]);
+
+  // --- Recently opened workspaces + active workspace summary ---
+  useEffect(() => {
+    fetchWorkspaces()
+      .then(({data}) => {
+        setWorkspace(data.current || null);
+        setRecentWorkspaces(data.recents || []);
+      })
+      .catch(() => {});
+  }, []);
+
+  // --- Keyboard shortcuts (registered fresh so handlers see current state) ---
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if (!(event.metaKey || event.ctrlKey)) return;
+      switch (event.key.toLowerCase()) {
+        case 'n':
+          event.preventDefault();
+          newNote();
+          break;
+        case 'k':
+          event.preventDefault();
+          searchInputRef.current?.focus();
+          break;
+        case 'e':
+          event.preventDefault();
+          setMode((currentMode) => nextEditorMode(currentMode));
+          break;
+        case 's':
+          event.preventDefault();
+          flush();
+          break;
+        default:
+          break;
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  });
+
+  // --- Derived values ---
+  const note = db?.notes.find((candidate) => candidate.id === selectedId);
+  const activeNotes = db?.notes.filter((candidate) => !candidate.trashed) || [];
+  const visibleNotes = db ? selectVisibleNotes(db.notes, filter, query, sort, db.notebooks) : [];
+  const listTitle =
+    filter.kind === 'all'
+      ? 'All notes'
+      : filter.kind === 'notebook'
+        ? db?.notebooks.find((book) => book.id === filter.id)?.name
+        : filter.kind === 'pinned'
+          ? 'Pinned notes'
+          : filter.kind === 'trash'
+            ? 'Trash'
+            : filter.id;
+  const tagColor = (tag) => tagColorFor(tag, db?.tagColors);
+  const notebookColor = (notebook) => notebookColorFor(notebook);
+
+  // Keep the selection valid when filtering or after deleting the active note.
+  useEffect(() => {
+    if (db && !visibleNotes.some((candidate) => candidate.id === selectedId)) {
+      setSelectedId(visibleNotes[0]?.id || null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filter, query, db]);
+
+  // --- Note mutations ---
+  function newNote(useTemplate = false) {
+    if (isExclusiveOperation.current) return;
+    if (!db?.notebooks.length) return;
+
+    const createdNote = {
+      id: uid(),
+      title: useTemplate ? 'Daily reflection' : 'Untitled note',
+      body: useTemplate
+        ? '# Daily reflection\n\n## What went well?\n\n\n## What did I learn?\n\n\n## Tomorrow’s intention\n\n'
+        : '',
+      notebook: filter.kind === 'notebook' ? filter.id : db.notebooks[0].id,
+      tags: filter.kind === 'tag' ? [filter.id] : [],
+      status: filter.kind === 'status' ? filter.id : 'Active',
+      pinned: false,
+      trashed: false,
+      created: stamp(),
+      updated: stamp(),
+    };
+
+    change((current) => ({...current, notes: [createdNote, ...current.notes]}));
+    setSelectedId(createdNote.id);
+    setFilter({kind: 'all'});
+    setQuery('');
+    setMode('edit');
+    setNoteMenuOpen(false);
+  }
+
+  function patchNote(fields) {
+    change((current) => ({
+      ...current,
+      notes: current.notes.map((candidate) =>
+        candidate.id === selectedId ? {...candidate, ...fields, updated: stamp()} : candidate,
+      ),
+    }));
+  }
+
+  function chooseFilter(nextFilter) {
+    // On narrow windows the sidebar behaves like a drawer; picking a filter
+    // closes it again so the note list is visible.
+    if (window.innerWidth <= NARROW_WINDOW_MAX_WIDTH) setIsSidebarOpen(true);
+    setFilter(nextFilter);
+    setQuery('');
+    setNoteMenuOpen(false);
+  }
+
+  // --- Workspace switching ---
+  async function enterWorkspace(result, revision) {
+    await flush();
+    replaceLibrary(result.library, revision);
+    setWorkspace(result.workspace || null);
+    setRecentWorkspaces(result.recents || []);
+    setIsWorkspaceMenuOpen(false);
+    setFilter({kind: 'all'});
+    setQuery('');
+    setSelectedId(result.library.notes[0]?.id || null);
+  }
+
+  async function openFolder() {
+    const nativePicker = window.folio?.pickFolder;
+
+    if (nativePicker) {
+      try {
+        const path = await nativePicker();
+        if (path) await switchWorkspace(path);
+        else setIsWorkspaceMenuOpen(false);
+      } catch (pickerError) {
+        setError(pickerError.message || 'Could not open folder');
+        setIsWorkspaceMenuOpen(false);
+      }
+      return;
+    }
+
+    // Browser fallback: the desktop app normally uses the preload bridge.
+    try {
+      const {data, revision} = await pickFolderViaApi();
+      if (data.canceled) {
+        setIsWorkspaceMenuOpen(false);
+        return;
+      }
+      await enterWorkspace(data, revision);
+    } catch (pickerError) {
+      setError(pickerError.message || 'Could not open folder');
+      setIsWorkspaceMenuOpen(false);
+    }
+  }
+
+  async function switchWorkspace(path) {
+    await flush();
+    try {
+      const {data, revision} = await openWorkspace(path);
+      await enterWorkspace(data, revision);
+    } catch (workspaceError) {
+      setError(workspaceError.message || 'Could not open folder');
+      setIsWorkspaceMenuOpen(false);
+    }
+  }
+
+  async function switchToLocalLibrary() {
+    await flush();
+    try {
+      const {data: closeResult} = await closeWorkspace();
+      setWorkspace(null);
+      setRecentWorkspaces(closeResult.recents || []);
+
+      const {data, revision} = await fetchLibrary();
+      replaceLibrary(data || createSeedData(), revision);
+      setFilter({kind: 'all'});
+      setQuery('');
+      setSelectedId((data?.notes[0] || createSeedData().notes[0])?.id || null);
+      setIsWorkspaceMenuOpen(false);
+    } catch (workspaceError) {
+      setError(workspaceError.message || 'Could not switch workspace');
+    }
+  }
+
+  // --- Modal and formatting helpers ---
+  function openEditModal(type, initialValue = '', parentId = '') {
+    setModalValue(initialValue);
+    setModalParent(parentId);
+    setModal(type);
+    setNoteMenuOpen(false);
+  }
+
+  function submitEditModal(event) {
+    event.preventDefault();
+    if (!modalValue.trim()) return;
+
+    if (modal === 'notebook') {
+      change((current) => ({
+        ...current,
+        notebooks: [
+          ...current.notebooks,
+          {id: uid(), name: modalValue.trim(), parent: modalParent || null},
+        ],
+      }));
+    }
+
+    if (modal === 'rename') {
+      change((current) => ({
+        ...current,
+        notebooks: current.notebooks.map((book) =>
+          book.id === filter.id ? {...book, name: modalValue.trim()} : book,
+        ),
+      }));
+    }
+
+    if (modal === 'tags') {
+      patchNote({tags: [...new Set(modalValue.split(',').map((tag) => tag.trim()).filter(Boolean))]});
+    }
+
+    setModal(null);
+  }
+
+  function formatSelection(before, after = '') {
+    const editorHandle = editorRef.current;
+    if (!editorHandle || !note) return;
+
+    const selectionStart = editorHandle.selectionStart;
+    const selectionEnd = editorHandle.selectionEnd;
+    const updatedBody =
+      note.body.slice(0, selectionStart) +
+      before +
+      note.body.slice(selectionStart, selectionEnd) +
+      after +
+      note.body.slice(selectionEnd);
+
+    patchNote({body: updatedBody});
+
+    // Restore the selection around the inserted formatting after React re-renders.
+    requestAnimationFrame(() => {
+      editorHandle.focus();
+      editorHandle.setSelectionRange(selectionStart + before.length, selectionEnd + before.length);
+    });
+  }
+
+  // --- Import, export and restore ---
+  async function importMarkdownFiles(event) {
+    try {
+      const files = [...event.target.files];
+      const importedNotes = await Promise.all(
+        files.map(async (file) => ({
+          id: uid(),
+          title: file.name.replace(/\.(md|markdown|txt)$/i, ''),
+          body: await file.text(),
+          notebook: filter.kind === 'notebook' ? filter.id : db.notebooks[0].id,
+          tags: [],
+          status: 'Active',
+          pinned: false,
+          trashed: false,
+          created: stamp(),
+          updated: stamp(),
+        })),
+      );
+
+      change((current) => ({...current, notes: [...importedNotes, ...current.notes]}));
+      setFilter({kind: 'all'});
+      setQuery('');
+      setSelectedId(importedNotes[0]?.id);
+    } catch (importError) {
+      setError(importError.message);
+    }
+    event.target.value = '';
+  }
+
+  function exportNoteMarkdown() {
+    if (!note) return;
+    const safeTitle = (note.title || 'note').replace(/[/\\]/g, '-');
+    downloadFile(safeTitle + '.md', note.body, 'text/markdown');
+    setNoteMenuOpen(false);
+  }
+
+  async function restoreBackup(event) {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (!file || isExclusiveOperation.current) return;
+
+    isExclusiveOperation.current = true;
+    try {
+      const backup = JSON.parse(await file.text());
+      const isInvalidBackup =
+        backup.version !== 1 ||
+        !Array.isArray(backup.notes) ||
+        !Array.isArray(backup.notebooks) ||
+        !backup.notebooks.length;
+      if (isInvalidBackup) throw Error('Invalid backup');
+
+      const shouldReplace = confirm(
+        'Replace your entire library with this backup? Export a backup first if you want to keep your current notes.',
+      );
+      if (!shouldReplace) return;
+
+      await overwriteLibrary(backup);
+      setFilter({kind: 'all'});
+      setQuery('');
+      setSelectedId(backup.notes[0]?.id);
+      setSettingsOpen(false);
+    } catch (restoreError) {
+      setError(restoreError.message);
+    } finally {
+      isExclusiveOperation.current = false;
+    }
+  }
+
+  function duplicateNote() {
+    if (!note) return;
+    const copy = {
+      ...note,
+      id: uid(),
+      title: note.title + DUPLICATE_TITLE_SUFFIX,
+      created: stamp(),
+      updated: stamp(),
+      trashed: false,
+    };
+    change((current) => ({...current, notes: [copy, ...current.notes]}));
+    chooseFilter({kind: 'all'});
+    setSelectedId(copy.id);
+  }
+
+  // --- Loading and error states ---
+  if (!db) {
+    return (
+      <div className="loading">
+        <div className="titlebar" />
+        <div className="brand-mark">
+          <BookOpen size={19} />
+        </div>
+        <h2>Your space to think.</h2>
+        <p>{error || 'Opening your local library…'}</p>
+        {error && <button onClick={() => location.reload()}>Try again</button>}
+      </div>
+    );
+  }
+
+  const settingsTags = [...new Set(activeNotes.flatMap((candidate) => candidate.tags))].sort();
+
+  return (
+    <div className={'app ' + (isSidebarOpen ? '' : 'hide-sidebar ') + (isNoteListOpen ? '' : 'hide-list')}>
+      <div className="titlebar" />
+
+      <Sidebar
+        activeNotes={activeNotes}
+        trashedCount={db.notes.filter((candidate) => candidate.trashed).length}
+        notebooks={db.notebooks}
+        filter={filter}
+        collapsed={collapsedNotebooks}
+        tagColor={tagColor}
+        notebookColor={notebookColor}
+        workspace={workspace}
+        recents={recentWorkspaces}
+        isWorkspaceMenuOpen={isWorkspaceMenuOpen}
+        onShowSidebar={() => setIsSidebarOpen(true)}
+        onChooseFilter={chooseFilter}
+        onToggleNotebookCollapse={(notebookId) =>
+          setCollapsedNotebooks((current) => ({...current, [notebookId]: !current[notebookId]}))
+        }
+        onNewNotebook={() => openEditModal('notebook', '', filter.kind === 'notebook' ? filter.id : '')}
+        onQuickSearch={() => searchInputRef.current?.focus()}
+        onToggleWorkspaceMenu={() => setIsWorkspaceMenuOpen((open) => !open)}
+        onOpenFolder={openFolder}
+        onSwitchWorkspace={switchWorkspace}
+        onSwitchLocal={switchToLocalLibrary}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
+
+      <NoteListPanel
+        title={listTitle}
+        notes={visibleNotes}
+        selectedId={selectedId}
+        query={query}
+        sort={sort}
+        canRenameNotebook={filter.kind === 'notebook'}
+        searchRef={searchInputRef}
+        notebookById={(notebookId) => db.notebooks.find((book) => book.id === notebookId)}
+        notebookColorFor={notebookColor}
+        tagColor={tagColor}
+        onToggleSidebar={() => setIsSidebarOpen((open) => !open)}
+        onNewNote={() => newNote()}
+        onQueryChange={setQuery}
+        onSortChange={setSort}
+        onRenameNotebook={() => openEditModal('rename', listTitle)}
+        onSelectNote={(noteId) => {
+          setSelectedId(noteId);
+          setNoteMenuOpen(false);
+        }}
+      />
+
+      <EditorPane
+        note={note}
+        notebooks={db.notebooks}
+        mode={mode}
+        theme={theme}
+        saveStatus={saveStatus}
+        isMenuOpen={noteMenuOpen}
+        hasWorkspace={Boolean(workspace)}
+        editorRef={editorRef}
+        tagColor={tagColor}
+        onToggleSidebar={() => setIsSidebarOpen((open) => !open)}
+        onToggleNoteList={() => setIsNoteListOpen((open) => !open)}
+        onPatch={patchNote}
+        onSetMode={setMode}
+        onToggleMenu={() => setNoteMenuOpen((open) => !open)}
+        onDuplicate={duplicateNote}
+        onNewFromTemplate={() => newNote(true)}
+        onExportMarkdown={exportNoteMarkdown}
+        onToggleTrash={() => {
+          patchNote({trashed: !note.trashed});
+          setNoteMenuOpen(false);
+        }}
+        onOpenTagEditor={() => openEditModal('tags', note?.tags.join(', '))}
+        formatSelection={formatSelection}
+        onNewNote={() => newNote()}
+      />
+
+      {error && (
+        <div className="error-toast" role="alert">
+          <span>{error}</span>
+          <button
+            onClick={() => {
+              setError('');
+              flush();
+            }}
+          >
+            Retry save
+          </button>
+          <IconButton icon={X} label="Dismiss error" onClick={() => setError('')} />
+        </div>
+      )}
+
+      {modal && (
+        <EditModal
+          mode={modal}
+          value={modalValue}
+          parentNotebook={modalParent}
+          notebooks={db.notebooks}
+          onChangeValue={setModalValue}
+          onChangeParent={setModalParent}
+          onSubmit={submitEditModal}
+          onClose={() => setModal(null)}
+          onClearTags={() => {
+            patchNote({tags: []});
+            setModal(null);
+          }}
+        />
+      )}
+
+      {settingsOpen && (
+        <SettingsModal
+          theme={theme}
+          notebooks={db.notebooks}
+          tags={settingsTags}
+          tagColor={tagColor}
+          notebookColor={notebookColor}
+          onChangeTheme={setTheme}
+          onChangeNotebookColor={(notebookId, color) =>
+            change((current) => ({
+              ...current,
+              notebooks: current.notebooks.map((book) =>
+                book.id === notebookId ? {...book, color} : book,
+              ),
+            }))
+          }
+          onChangeTagColor={(tag, color) =>
+            change((current) => ({...current, tagColors: {...current.tagColors, [tag]: color}}))
+          }
+          onImport={() => importInputRef.current.click()}
+          onExport={() =>
+            downloadFile(
+              'folio-backup-' + new Date().toISOString().slice(0, 10) + '.json',
+              JSON.stringify(db, null, 2),
+              'application/json',
+            )
+          }
+          onRestore={() => restoreInputRef.current.click()}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
+
+      <input
+        hidden
+        type="file"
+        ref={importInputRef}
+        multiple
+        accept=".md,.markdown,.txt"
+        onChange={importMarkdownFiles}
+      />
+      <input hidden type="file" ref={restoreInputRef} accept=".json" onChange={restoreBackup} />
+    </div>
+  );
+}

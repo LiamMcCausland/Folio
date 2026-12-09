@@ -15,8 +15,11 @@ export const API = {
   workspaceFile: '/api/workspace/file',
 };
 
-/** Header carrying the library revision used for optimistic concurrency. */
+/** Response header carrying the revision produced by the last save. */
 export const REVISION_HEADER = 'X-Revision';
+
+/** Request header echoing that revision so stale saves are rejected. */
+export const IF_MATCH_HEADER = 'If-Match';
 
 /**
  * Delay before an edit is written to disk. Short enough to feel instant, long

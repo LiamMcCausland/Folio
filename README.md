@@ -122,12 +122,25 @@ The packaged app is written to `release/mac-arm64/Folio.app`. The build is unsig
 ## Project structure
 
 ```text
-electron/main.cjs      Electron main process: window, menu, folder picker, lifecycle
+electron/
+  main.cjs             Electron main process: lifecycle, window, menu, picker IPC
+  preload.cjs          Minimal contextBridge API exposed to the renderer
+  ipcChannels.cjs      Shared IPC channel names
 server.mjs             HTTP API: library persistence, workspace scanning, static files
 index.html             Vite entry point
-src/main.jsx           React app: notes, workspaces, sidebar, editor shell
-src/Editor.jsx         CodeMirror editor wrapper
-src/style.css          Application styles and themes
+src/
+  main.jsx             Renderer entry point
+  app/App.jsx          Application shell and shared state
+  components/          Reusable UI primitives
+  features/
+    editor/            CodeMirror editor, Markdown preview, Mermaid
+    notes/             Note list, cards, filtering
+    sidebar/           Navigation sidebar and workspace switcher
+    settings/          Settings modal
+    modals/            Notebook/tag modal
+  hooks/useLibrary.js  Library loading and autosave hook
+  shared/              API client, constants, seed data, UI helpers
+  styles/app.css       Application styles and themes
 build/                 App icon source and rendered PNG
 docs/assets/           Banner and screenshots used by this README
 e2e/                   Playwright end-to-end tests
