@@ -1,0 +1,89 @@
+/**
+ * Renderer-side client for the local Folio HTTP API.
+ *
+ * Every request returns the response body plus the `X-Revision` header, because
+ * saves must echo that revision back to avoid overwriting a newer write from
+ * another window. Errors are normalised into ApiError with the server message.
+ */
+import {API, REVISION_HEADER} from './constants.js';
+
+/**
+ * @typedef {{path: string, name: string}} WorkspaceSummary
+ * @typedef {{id: string, name: string, parent: string|null, color?: string}} Notebook
+ * @typedef {{
+ *   id: string, title: string, body: string, notebook: string, tags: string[],
+ *   status: 'Active'|'On Hold'|'Completed'|'Dropped',
+ *   pinned: boolean, trashed: boolean, created: number, updated: number
+ * }} Note
+ * @typedef {{version: number, notebooks: Notebook[], notes: Note[]}} Library
+ * @typedef {{workspace: WorkspaceSummary|null, recents: WorkspaceSummary[], library?: Library}} WorkspaceResponse
+ * @typedef {{data: any, revision: string}} ApiResult
+ */
+
+export class ApiError extends Error {
+  /**
+   * @param {string} message
+   * @param {number} status
+   */
+  constructor(message, status) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+/**
+ * Performs one JSON request and normalises its result.
+ * @param {string} endpoint
+ * @param {{method?: string, body?: unknown, ifMatch?: string}} [options]
+ * @returns {Promise<ApiResult>}
+ */
+async function requestJson(endpoint, {method = 'GET', body, ifMatch} = {}) {
+  /** @type {Record<string,string>} */
+  const headers = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (ifMatch !== undefined) headers[REVISION_HEADER] = ifMatch;
+
+  const response = await fetch(endpoint, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const revision = response.headers.get(REVISION_HEADER) || '';
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new ApiError(payload?.error || 'Request failed', response.status);
+  }
+  return {data: payload, revision};
+}
+
+/** @returns {Promise<ApiResult>} the active library, or null when it is empty. */
+export const fetchLibrary = () => requestJson(API.library);
+
+/**
+ * @param {Library} library
+ * @param {string} revision revision received with the last read/write
+ */
+export const saveLibrary = (library, revision) =>
+  requestJson(API.library, {method: 'PUT', body: library, ifMatch: revision});
+
+/** @returns {Promise<ApiResult>} active workspace plus recently opened folders. */
+export const fetchWorkspaces = () => requestJson(API.workspaces);
+
+/**
+ * Opens a folder as the active workspace.
+ * @param {string} path absolute folder path
+ * @returns {Promise<ApiResult>}
+ */
+export const openWorkspace = (path) =>
+  requestJson(API.workspaceOpen, {method: 'POST', body: {path}});
+
+/** Leaves workspace mode and returns to the app's local library. */
+export const closeWorkspace = () => requestJson(API.workspaceClose, {method: 'POST'});
+
+/**
+ * Browser/dev fallback for the native picker. The desktop app normally uses the
+ * preload bridge instead; this endpoint exists for parity when running in a tab.
+ * @returns {Promise<ApiResult>}
+ */
+export const pickFolderViaApi = () => requestJson(API.workspacePick, {method: 'POST'});

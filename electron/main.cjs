@@ -1,4 +1,5 @@
-const {app,BrowserWindow,session,Menu,dialog}=require('electron');
+const {app,BrowserWindow,session,Menu,dialog,ipcMain}=require('electron');
+const {DIALOG_PICK_FOLDER}=require('./ipcChannels.cjs');
 const path=require('node:path');const {pathToFileURL}=require('node:url');const {randomUUID}=require('node:crypto');const fs=require('node:fs/promises');
 app.setName('Folio');if(process.env.FOLIO_USER_DATA)app.setPath('userData',process.env.FOLIO_USER_DATA);
 let server,drain,origin,window,quitting=false;
@@ -6,8 +7,9 @@ if(!app.requestSingleInstanceLock()){app.quit();}else{
 app.on('second-instance',()=>{if(window){if(window.isMinimized())window.restore();window.show();window.focus();}});
 app.whenReady().then(async()=>{
 process.env.DATA_DIR=path.join(app.getPath('userData'),'data');process.env.FOLIO_TOKEN=randomUUID();
-({server,drain}=await import(pathToFileURL(path.join(__dirname,'../server.mjs')).href));// The renderer is sandboxed; the server calls this hook to open the native folder picker.
-globalThis.folioPickFolder=async()=>{const opts={properties:['openDirectory','createDirectory']};const r=window?await dialog.showOpenDialog(window,opts):await dialog.showOpenDialog(opts);return r.canceled||!r.filePaths.length?null:r.filePaths[0];};
+({server,drain,setFolderPicker}=await import(pathToFileURL(path.join(__dirname,'../server.mjs')).href));
+setFolderPicker(showFolderPicker);
+ipcMain.handle(DIALOG_PICK_FOLDER,showFolderPicker);
 await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)});origin='http://127.0.0.1:'+server.address().port;
 const ses=session.defaultSession;ses.setPermissionRequestHandler((wc,permission,callback)=>callback(false));ses.setPermissionCheckHandler(()=>false);
 ses.webRequest.onBeforeSendHeaders((details,callback)=>{if(details.url.startsWith(origin+'/'))details.requestHeaders['X-Folio-Token']=process.env.FOLIO_TOKEN;callback({requestHeaders:details.requestHeaders});});
@@ -16,10 +18,15 @@ await createWindow();app.on('activate',()=>{if(!BrowserWindow.getAllWindows().le
 }).catch(e=>{dialog.showErrorBox('Folio could not start',e.message);app.quit();});
 }
 async function createWindow(){
-window=new BrowserWindow({width:1440,height:960,minWidth:680,minHeight:540,title:'Folio',backgroundColor:'#252420',...(process.platform==='darwin'?{titleBarStyle:'hiddenInset',trafficLightPosition:{x:16,y:13}}:{titleBarStyle:'hidden',titleBarOverlay:{color:'#1c1c23',symbolColor:'#e6e5ed',height:38}}),webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,webviewTag:false}});
+window=new BrowserWindow({width:1440,height:960,minWidth:680,minHeight:540,title:'Folio',backgroundColor:'#252420',...(process.platform==='darwin'?{titleBarStyle:'hiddenInset',trafficLightPosition:{x:16,y:13}}:{titleBarStyle:'hidden',titleBarOverlay:{color:'#1c1c23',symbolColor:'#e6e5ed',height:38}}),webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,webviewTag:false,preload:path.join(__dirname,'preload.cjs')}});
 window.webContents.setWindowOpenHandler(()=>({action:'deny'}));for(const event of ['will-navigate','will-redirect','will-frame-navigate'])window.webContents.on(event,(e,url)=>{if(typeof url==='string'&&!url.startsWith(origin+'/'))e.preventDefault();});
 window.webContents.on('will-prevent-unload',()=>{dialog.showMessageBox(window,{type:'warning',message:'Your changes are still saving.',detail:'Keep Folio open until “Saved locally” appears. If saving fails, export a JSON backup.',buttons:['Keep open']});});
 await window.loadURL(origin+'/');window.on('closed',()=>{window=null;});
+}
+async function showFolderPicker(){
+ const options={properties:['openDirectory','createDirectory']};
+ const result=window?await dialog.showOpenDialog(window,options):await dialog.showOpenDialog(options);
+ return result.canceled||!result.filePaths.length?null:result.filePaths[0];
 }
 app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
 app.on('before-quit',e=>{

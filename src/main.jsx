@@ -1,5 +1,7 @@
 import Editor from './Editor.jsx';
 import Mermaid from './Mermaid.jsx';
+import {AUTOSAVE_DELAY_MS} from './shared/constants.js';
+import {openWorkspace,pickFolderViaApi} from './shared/api.js';
 import React,{useState,useEffect,useRef} from 'react';
 import{createRoot}from'react-dom/client';
 import Markdown from 'react-markdown';import remarkGfm from 'remark-gfm';import rehypeHighlight from 'rehype-highlight';
@@ -29,7 +31,7 @@ function App(){
  useEffect(()=>{fetch('/api/library').then(r=>{if(!r.ok)throw Error('Could not load your library');revision.current=r.headers.get('X-Revision')||'';return r.json();}).then(data=>{const d=data||seed();latest.current=d;setDb(d);if(d.preferences?.theme)setTheme(d.preferences.theme);if(d.preferences?.mode)setMode(d.preferences.mode);ready.current=true;setSave(data?'Saved locally':'Saving…');if(!data)schedule(d);}).catch(e=>setError(e.message));return()=>clearTimeout(timer.current);},[]);
  // Saves are serialized: one PUT in flight, and If-Match rejects writes made stale by another tab.
 async function flush(){if(saving.current||!pending.current)return;saving.current=true;const d=pending.current;pending.current=null;try{const r=await fetch('/api/library',{method:'PUT',headers:{'Content-Type':'application/json','If-Match':String(revision.current)},body:JSON.stringify(d)});if(!r.ok)throw Error((await r.json()).error||'Save failed');revision.current=r.headers.get('X-Revision');setSave(pending.current?'Saving…':'Saved locally');setError('');}catch(e){if(!pending.current)pending.current=d;setSave('Not saved');setError(e.message);saving.current=false;return;}saving.current=false;if(pending.current)flush();}
- function schedule(d){pending.current=d;setSave('Saving…');clearTimeout(timer.current);timer.current=setTimeout(flush,350);}
+ function schedule(d){pending.current=d;setSave('Saving…');clearTimeout(timer.current);timer.current=setTimeout(flush,AUTOSAVE_DELAY_MS);}
  function change(fn){if(exclusive.current)return;const next=fn(latest.current);latest.current=next;setDb(next);schedule(next);}
  useEffect(()=>{const leave=e=>{if(pending.current||saving.current){e.preventDefault();e.returnValue='';}};const hide=()=>{if(document.hidden)flush();};window.addEventListener('beforeunload',leave);document.addEventListener('visibilitychange',hide);return()=>{window.removeEventListener('beforeunload',leave);document.removeEventListener('visibilitychange',hide);};},[]);
  useEffect(()=>{document.documentElement.dataset.theme=theme;localStorage.setItem('theme',theme);if(ready.current&&latest.current.preferences?.theme!==theme)change(d=>({...d,preferences:{...d.preferences,theme}}));},[theme]);useEffect(()=>{localStorage.setItem('mode',mode);if(ready.current&&latest.current.preferences?.mode!==mode)change(d=>({...d,preferences:{...d.preferences,mode}}));},[mode]);
@@ -37,8 +39,17 @@ async function flush(){if(saving.current||!pending.current)return;saving.current
  // Switching workspaces flushes pending edits first so no note is written to the wrong folder.
 async function settle(){if(pending.current||saving.current)await flush();}
  async function enterWorkspace(res,rev){await settle();if(rev)revision.current=rev;setWorkspace(res.workspace||null);setRecents(res.recents||[]);setWsMenu(false);if(res.library){latest.current=res.library;setDb(res.library);ready.current=true;setFilter({kind:'all'});setQuery('');setSelected(res.library.notes[0]?.id||null);}}
- async function openFolder(){const r=await fetch('/api/workspace/pick',{method:'POST'});const res=await r.json().catch(()=>({}));if(!r.ok){setError(res.error||'Could not open folder');setWsMenu(false);return;}if(res.canceled){setWsMenu(false);return;}await enterWorkspace(res,r.headers.get('X-Revision'));}
- async function switchWorkspace(p){await settle();const r=await fetch('/api/workspace/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:p})});const res=await r.json().catch(()=>({}));if(!r.ok){setError(res.error||'Could not open folder');setWsMenu(false);return;}await enterWorkspace(res,r.headers.get('X-Revision'));}
+ async function openFolder(){
+ const nativePicker=window.folio?.pickFolder;
+ if(nativePicker){
+  try{const path=await nativePicker();if(path)await switchWorkspace(path);else setWsMenu(false);}
+  catch(e){setError(e.message||'Could not open folder');setWsMenu(false);}
+  return;
+ }
+ try{const {data,revision}=await pickFolderViaApi();if(data.canceled){setWsMenu(false);return;}await enterWorkspace(data,revision);}
+ catch(e){setError(e.message||'Could not open folder');setWsMenu(false);}
+}
+ async function switchWorkspace(path){await settle();try{const {data,revision}=await openWorkspace(path);await enterWorkspace(data,revision);}catch(e){setError(e.message||'Could not open folder');setWsMenu(false);}}
  async function switchLocal(){await settle();const r=await fetch('/api/workspace/close',{method:'POST'});const res=await r.json().catch(()=>({}));if(!r.ok){setError(res.error||'Could not switch workspace');return;}setWorkspace(null);setRecents(res.recents||[]);const lr=await fetch('/api/library');revision.current=lr.headers.get('X-Revision')||'';const d=await lr.json();latest.current=d||seed();setDb(latest.current);setFilter({kind:'all'});setQuery('');setSelected(latest.current.notes[0]?.id||null);setWsMenu(false);}
  const tagColor=t=>db?.tagColors?.[t]||({work:palette[0],personal:palette[1],bug:palette[2],research:palette[3]})[t]||autoColor(t);const bookColor=b=>b?.color||autoColor(b?.name||'');
  const note=db?.notes.find(n=>n.id===selected);const active=db?.notes.filter(n=>!n.trashed)||[];

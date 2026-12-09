@@ -22,6 +22,10 @@ const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg'
 const wsStore=path.join(dir,'workspaces.json');
 const wsSkip=new Set(['node_modules','.git','.obsidian','.folio']);
 let current=null;
+
+// Injected by the Electron main process; the server itself has no dialog access.
+let folderPicker=null;
+export function setFolderPicker(fn){folderPicker=typeof fn==='function'?fn:null;}
 const slug=v=>String(v||'').replace(/[\\/:*?"<>|]+/g,'-').replace(/\s+/g,' ').trim().slice(0,80)||'Untitled';
 const metaFile=r=>path.join(dir,'workspaces',createHash('sha256').update(r).digest('hex')+'.json');
 async function readStore(){try{const s=JSON.parse(await readFile(wsStore,'utf8'));return{last:s.last||null,recents:Array.isArray(s.recents)?s.recents.filter(r=>r&&typeof r.path==='string'):[]};}catch{return{last:null,recents:[]}}}
@@ -95,7 +99,7 @@ export const server=http.createServer(async(req,res)=>{
  if(url.pathname==='/api/workspaces'&&req.method==='GET'){await boot;const s=await readStore();return send(200,{current:current?{path:current.root,name:current.name}:null,recents:s.recents});}
  if(url.pathname==='/api/workspace/close'&&req.method==='POST'){await queue.catch(()=>{});const s=await readStore();current=null;await writeStore({last:null,recents:s.recents});revision=randomUUID();return send(200,{workspace:null,recents:s.recents});}
  if(url.pathname==='/api/workspace/pick'&&req.method==='POST'){
-  await boot;const pick=globalThis.folioPickFolder;if(typeof pick!=='function')return send(501,{error:'Folder picker is only available in the desktop app'});
+  await boot;const pick=folderPicker;if(typeof pick!=='function')return send(501,{error:'Folder picker is only available in the desktop app'});
   let p;try{p=await pick();}catch(e){return send(500,{error:e.message});}
   if(!p)return send(200,{canceled:true});
   try{const r=await openWorkspace(p);return send(200,{...r,canceled:false});}catch(e){return send(400,{error:e.message});}
