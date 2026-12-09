@@ -17,7 +17,7 @@ export function validate(s){
 let queue=Promise.resolve();let revision=randomUUID();
 const desktopToken=process.env.FOLIO_TOKEN;
 export async function drain(){await queue.catch(()=>{});}
-const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json'};
+const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.gif':'image/gif','.webp':'image/webp','.avif':'image/avif','.json':'application/json'};
 // Per-folder metadata (tags, status, pin/trash) lives in app data, not in the user's Markdown files.
 const wsStore=path.join(dir,'workspaces.json');
 const wsSkip=new Set(['node_modules','.git','.obsidian','.folio']);
@@ -107,6 +107,14 @@ export const server=http.createServer(async(req,res)=>{
   await boot;await queue.catch(()=>{});
   try{const r=await openWorkspace(p);return send(200,r);}catch(e){return send(400,{error:e.message});}
  }
+ if(url.pathname==='/api/workspace/file'&&req.method==='GET'){
+  await boot;if(!current)return send(404,{error:'No workspace open'});
+  const rel=url.searchParams.get('path')||'';if(!rel)return send(400,{error:'Missing path'});
+  const abs=path.resolve(current.root,rel);
+  if(abs!==current.root&&!abs.startsWith(current.root+path.sep))return send(403,{error:'Forbidden'});
+  const type=mime[path.extname(abs).toLowerCase()]||'';if(!type.startsWith('image/'))return send(415,{error:'Not an image'});
+  try{const data=await readFile(abs);res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(data);}catch{return send(404,{error:'Image not found'});}
+ }
  if(url.pathname==='/api/library'){
   await boot;
   if(req.method==='GET'){await queue.catch(()=>{});if(current)return send(200,await buildLibrary());try{return send(200,JSON.parse(await readFile(path.join(dir,'library.json'),'utf8')));}catch(e){if(e.code==='ENOENT')return send(200,null);throw e;}}
@@ -130,7 +138,7 @@ export const server=http.createServer(async(req,res)=>{
  if(req.method!=='GET')return send(405,{error:'Method not allowed'});
  const base=path.join(root,'dist');let file=path.resolve(base,'.'+decodeURIComponent(url.pathname));if(!file.startsWith(base+path.sep)&&file!==base)return send(403,{error:'Forbidden'});
  if(url.pathname==='/')file=path.join(base,'index.html');
- try{const data=await readFile(file);res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"});res.end(data);}catch(e){if(e.code==='ENOENT')return send(404,{error:'App not built. Run npm run build first.'});throw e;}
+ try{const data=await readFile(file);res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"});res.end(data);}catch(e){if(e.code==='ENOENT')return send(404,{error:'App not built. Run npm run build first.'});throw e;}
  }catch(e){console.error(e);send(500,{error:'Unable to read or save library. Check server log.'});}
 });
 if(process.argv[1]===fileURLToPath(import.meta.url))server.listen(port,'127.0.0.1',()=>console.log('Folio: http://127.0.0.1:'+server.address().port));

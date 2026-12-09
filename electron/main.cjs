@@ -22,4 +22,13 @@ window.webContents.on('will-prevent-unload',()=>{dialog.showMessageBox(window,{t
 await window.loadURL(origin+'/');window.on('closed',()=>{window=null;});
 }
 app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
-app.on('before-quit',e=>{if(quitting)return;const windows=BrowserWindow.getAllWindows();if(windows.length){e.preventDefault();for(const w of windows)w.close();if(BrowserWindow.getAllWindows().length)return;}if(server){e.preventDefault();quitting=true;server.close(async()=>{await drain();app.quit();});}else quitting=true;});
+app.on('before-quit',e=>{
+ if(quitting)return;
+ quitting=true;e.preventDefault();
+ const stop=()=>{if(server){server.close(async()=>{await drain();app.quit();});}else app.quit();};
+ const windows=BrowserWindow.getAllWindows();
+ if(!windows.length)return stop();
+ let remaining=windows.length;
+ // Wait for every window to finish closing (and saving) before stopping the server.
+ for(const w of windows){w.once('closed',()=>{if(--remaining===0)stop();});w.close();}
+});
