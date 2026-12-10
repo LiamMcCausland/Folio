@@ -12,3 +12,7 @@
 .editor-toggles{display:flex;align-items:center;gap:8px;min-width:0}
 .section-title-actions{display:flex;align-items:center;gap:2px}
 input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
+/* Vim ex/status panels: replace CodeMirror's light default panel theme */
+.cm-panels{background:var(--field)!important;color:var(--text)!important;border-color:var(--line)!important;box-shadow:0 -6px 18px #0003!important}
+.cm-vim-panel{padding:5px 10px!important;font-size:12px!important;min-height:1.6em!important}
+.cm-vim-panel input{background:transparent!important;color:var(--text)!important;font-family:"SFMono-Regular",Consolas,monospace!important}
