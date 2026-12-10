@@ -10,7 +10,6 @@ import React from 'react';
 import {
   BookOpen,
   Bold,
-  ChevronDown,
   ChevronRight,
   Code2,
   Columns2,
@@ -238,9 +237,7 @@ export default function EditorPane({
             />
           ))}
         </div>
-        <span>
-          Markdown <ChevronDown size={11} />
-        </span>
+        <span className="format-language">Markdown</span>
       </div>
 
       {/* --- Markdown source and preview --- */}
