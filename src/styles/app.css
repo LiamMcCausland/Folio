@@ -25,3 +25,13 @@ input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
 @container (max-width:560px){.editor-top{padding:0 10px}.breadcrumb{display:none}.editor-actions{gap:5px}.note-heading{padding:16px}.title-input{font-size:20px}.format-bar{padding:0 10px;overflow-x:auto}.format-bar>span{display:none}.editor-footer>span:last-child{display:none}}
 @container (max-width:420px){.note-properties{gap:4px;font-size:9px}.note-properties select{max-width:104px}.format-bar>div{gap:0}.mode-switch .icon-button{width:25px}}
 @container (max-width:340px){.mode-switch{display:none}.editor-actions{gap:3px}.note-heading{padding:12px}.title-input{font-size:18px}}
+/* Live preview typography (syntax markers are hidden by CodeMirror decorations) */
+.cm-live-title1{font-size:1.7em;font-weight:700;letter-spacing:-.02em;line-height:1.35}
+.cm-live-title2{font-size:1.4em;font-weight:700;line-height:1.4}
+.cm-live-title3{font-size:1.2em;font-weight:650;line-height:1.5}
+.cm-live-title4,.cm-live-title5,.cm-live-title6{font-weight:650;color:var(--syntax-heading)}
+.cm-live-quote{color:var(--muted);font-style:italic;border-left:2px solid var(--line);padding-left:10px!important}
+.cm-live-code{background:var(--field);border-radius:4px;padding:0 3px}
+.cm-live-link{color:var(--accent);text-decoration:underline}
+.cm-live-strike{text-decoration:line-through;opacity:.7}
+.cm-live-strong{font-weight:700}.cm-live-em{font-style:italic}

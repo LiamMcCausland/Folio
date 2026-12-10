@@ -34,7 +34,8 @@ const DUPLICATE_TITLE_SUFFIX = ' (copy)';
 /** Tracks the edit → split → preview → edit cycle used by the toolbar and ⌘E. */
 function nextEditorMode(mode) {
   if (mode === 'edit') return 'split';
-  if (mode === 'split') return 'preview';
+  if (mode === 'split') return 'live';
+  if (mode === 'live') return 'preview';
   return 'edit';
 }
 

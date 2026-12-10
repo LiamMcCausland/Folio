@@ -9,6 +9,7 @@ import React, {useEffect, useRef, forwardRef, useImperativeHandle} from 'react';
 import {EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection} from '@codemirror/view';
 import {EditorState, Compartment} from '@codemirror/state';
 import {vim} from '@replit/codemirror-vim';
+import {livePreview} from './livePreview.js';
 import {markdown} from '@codemirror/lang-markdown';
 import {syntaxHighlighting, HighlightStyle} from '@codemirror/language';
 import {tags} from '@lezer/highlight';
@@ -30,14 +31,17 @@ const syntaxColors = HighlightStyle.define([
  * @param {{
  *   value: string,
  *   onChange: (value: string) => void,
- *   vimEnabled: boolean
+ *   vimEnabled: boolean,
+ *   livePreviewEnabled: boolean
  * }} props
  */
-const CodeMirrorEditor = forwardRef(function CodeMirrorEditor({value, onChange, vimEnabled}, ref) {
+const CodeMirrorEditor = forwardRef(function CodeMirrorEditor({value, onChange, vimEnabled, livePreviewEnabled}, ref) {
   const hostRef = useRef(null);
   const viewRef = useRef(null);
   // A compartment lets us add/remove vim keybindings without rebuilding the view.
   const vimCompartment = useRef(new Compartment());
+  // Live preview is also toggled in place so switching modes keeps the cursor.
+  const previewCompartment = useRef(new Compartment());
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
@@ -72,6 +76,7 @@ const CodeMirrorEditor = forwardRef(function CodeMirrorEditor({value, onChange, 
           markdown(),
           syntaxHighlighting(syntaxColors),
           vimCompartment.current.of(vimEnabled ? vim() : []),
+          previewCompartment.current.of(livePreviewEnabled ? livePreview() : []),
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({
             'aria-label': 'Markdown editor',
@@ -114,6 +119,14 @@ const CodeMirrorEditor = forwardRef(function CodeMirrorEditor({value, onChange, 
       effects: vimCompartment.current.reconfigure(vimEnabled ? vim() : []),
     });
   }, [vimEnabled]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: previewCompartment.current.reconfigure(livePreviewEnabled ? livePreview() : []),
+    });
+  }, [livePreviewEnabled]);
 
   return <div className="code-editor" ref={hostRef} />;
 });

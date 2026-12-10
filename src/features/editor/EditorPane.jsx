@@ -24,6 +24,7 @@ import {
   ListChecks,
   MoreHorizontal,
   PanelLeft,
+  PenLine,
   PanelRight,
   Pin,
   Plus,
@@ -53,7 +54,7 @@ const FORMAT_ACTIONS = [
  * @param {{
  *   note: any,
  *   notebooks: any[],
- *   mode: 'edit'|'split'|'preview',
+ *   mode: 'edit'|'split'|'live'|'preview',
  *   theme: string,
  *   saveStatus: string,
  *   isMenuOpen: boolean,
@@ -143,6 +144,7 @@ export default function EditorPane({
           <div className="mode-switch">
             <IconButton icon={Code2} active={mode === 'edit'} label="Editor" onClick={() => onSetMode('edit')} />
             <IconButton icon={Columns2} active={mode === 'split'} label="Split view" onClick={() => onSetMode('split')} />
+            <IconButton icon={PenLine} active={mode === 'live'} label="Live preview" onClick={() => onSetMode('live')} />
             <IconButton icon={Eye} active={mode === 'preview'} label="Preview" onClick={() => onSetMode('preview')} />
           </div>
 
@@ -253,11 +255,12 @@ export default function EditorPane({
               ref={editorRef}
               value={note.body}
               vimEnabled={vimEnabled}
+              livePreviewEnabled={mode === 'live'}
               onChange={(body) => onPatch({body})}
             />
           </div>
         )}
-        {mode !== 'edit' && (
+        {(mode === 'split' || mode === 'preview') && (
           <div className="preview-pane">
             <div className="pane-label">PREVIEW</div>
             <MarkdownPreview body={note.body} noteId={note.id} hasWorkspace={hasWorkspace} theme={theme} />

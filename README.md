@@ -55,7 +55,8 @@ It also ships with a self-contained local library for notes that don't belong to
 - **Folder workspaces** — open any directory with the native macOS picker. Markdown files and subfolders are loaded automatically, and the last workspace reopens on launch.
 - **Edits in place** — changes are written directly to the source `.md` files. New notes become plain Markdown files; new notebooks become directories.
 - **Markdown editor** — CodeMirror 6 with syntax highlighting, GFM preview, split view and a formatting toolbar.
-- **Vim keybindings** — optional normal/insert/visual motions in the editor, toggled from Settings.
+- **Live preview** — a WYSIWYG-ish editing mode that hides Markdown markers and styles headings, quotes and emphasis in place.
+- **Vim keybindings** — optional normal/insert/visual motions in the editor, toggled from Settings, active in every editing mode.
 - **Organisation** — nested notebooks, tags, statuses, pinning, search, sorting and trash.
 - **Local library** — keep notes inside the app when they don't belong to a folder; switch between modes from the same sidebar.
 - **Backups** — import Markdown, export a note or the whole library, and restore JSON backups.
