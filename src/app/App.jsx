@@ -21,6 +21,8 @@ import {selectVisibleNotes} from './../features/notes/selectVisibleNotes.js';
 import {openWorkspace, pickFolderViaApi, fetchWorkspaces, closeWorkspace, fetchLibrary} from './../shared/api.js';
 
 const NARROW_WINDOW_MAX_WIDTH = 850;
+const MIN_EDITOR_WIDTH = 360;
+const MIN_PANEL_WIDTH_WHEN_TIGHT = 140;
 const DEFAULT_SIDEBAR_WIDTH = 220;
 const DEFAULT_NOTE_LIST_WIDTH = 310;
 const MIN_SIDEBAR_WIDTH = 170;
@@ -111,6 +113,16 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('vim', String(vimEnabled));
   }, [vimEnabled]);
+
+  // Track viewport width so panels can yield space to the editor on narrow
+  // windows instead of squeezing it off-screen.
+  const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
+
+  useEffect(() => {
+    const handleResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   // Remember manually resized panel widths between launches.
   useEffect(() => {
@@ -462,14 +474,41 @@ export default function App() {
 
   const settingsTags = [...new Set(activeNotes.flatMap((candidate) => candidate.tags))].sort();
 
+  // Shrink the side panels proportionally (never the editor below its minimum)
+  // when the stored widths no longer fit the window.
+  const availableForPanels = Math.max(
+    MIN_SIDEBAR_WIDTH + MIN_NOTE_LIST_WIDTH,
+    viewportWidth - MIN_EDITOR_WIDTH,
+  );
+  let effectiveSidebarWidth = sidebarWidth;
+  let effectiveNoteListWidth = noteListWidth;
+  if (effectiveSidebarWidth + effectiveNoteListWidth > availableForPanels) {
+    const scale = availableForPanels / (effectiveSidebarWidth + effectiveNoteListWidth);
+    effectiveSidebarWidth = Math.max(
+      MIN_PANEL_WIDTH_WHEN_TIGHT,
+      Math.round(sidebarWidth * scale),
+    );
+    effectiveNoteListWidth = Math.max(
+      MIN_PANEL_WIDTH_WHEN_TIGHT,
+      Math.round(noteListWidth * scale),
+    );
+    const overflow = effectiveSidebarWidth + effectiveNoteListWidth - availableForPanels;
+    if (overflow > 0) {
+      effectiveNoteListWidth = Math.max(
+        MIN_PANEL_WIDTH_WHEN_TIGHT,
+        effectiveNoteListWidth - overflow,
+      );
+    }
+  }
+
   return (
     <div
       className={'app ' + (isSidebarOpen ? '' : 'hide-sidebar ') + (isNoteListOpen ? '' : 'hide-list')}
       style={{
         // Cap the stored widths against the viewport so a narrow window still
         // leaves room for the editor.
-        '--sidebar-w': `min(${sidebarWidth}px, 35vw)`,
-        '--list-w': `min(${noteListWidth}px, 40vw)`,
+        '--sidebar-w': `${effectiveSidebarWidth}px`,
+        '--list-w': `${effectiveNoteListWidth}px`,
       }}
     >
       <div className="titlebar" />
@@ -505,7 +544,7 @@ export default function App() {
         onSwitchWorkspace={switchWorkspace}
         onSwitchLocal={switchToLocalLibrary}
         onOpenSettings={() => setSettingsOpen(true)}
-        width={sidebarWidth}
+        width={effectiveSidebarWidth}
         minWidth={MIN_SIDEBAR_WIDTH}
         maxWidth={MAX_SIDEBAR_WIDTH}
         onResize={setSidebarWidth}
@@ -531,7 +570,7 @@ export default function App() {
           setSelectedId(noteId);
           setNoteMenuOpen(false);
         }}
-        width={noteListWidth}
+        width={effectiveNoteListWidth}
         minWidth={MIN_NOTE_LIST_WIDTH}
         maxWidth={MAX_NOTE_LIST_WIDTH}
         onResize={setNoteListWidth}

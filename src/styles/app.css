@@ -20,3 +20,8 @@ input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
 .sidebar,.note-list{position:relative}
 .panel-resize{position:absolute;top:0;right:-3px;width:7px;height:100%;z-index:35;cursor:col-resize;touch-action:none}
 .panel-resize:hover,.panel-resize.dragging{background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--accent) 40%,transparent),transparent)}
+/* Editor adapts to its own width (container queries), not just the window. */
+.editor-panel{container-type:inline-size}
+@container (max-width:560px){.editor-top{padding:0 10px}.breadcrumb{display:none}.editor-actions{gap:5px}.note-heading{padding:16px}.title-input{font-size:20px}.format-bar{padding:0 10px;overflow-x:auto}.format-bar>span{display:none}.editor-footer>span:last-child{display:none}}
+@container (max-width:420px){.note-properties{gap:4px;font-size:9px}.note-properties select{max-width:104px}.format-bar>div{gap:0}.mode-switch .icon-button{width:25px}}
+@container (max-width:340px){.mode-switch{display:none}.editor-actions{gap:3px}.note-heading{padding:12px}.title-input{font-size:18px}}
