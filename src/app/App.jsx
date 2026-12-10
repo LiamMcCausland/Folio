@@ -21,6 +21,12 @@ import {selectVisibleNotes} from './../features/notes/selectVisibleNotes.js';
 import {openWorkspace, pickFolderViaApi, fetchWorkspaces, closeWorkspace, fetchLibrary} from './../shared/api.js';
 
 const NARROW_WINDOW_MAX_WIDTH = 850;
+const DEFAULT_SIDEBAR_WIDTH = 220;
+const DEFAULT_NOTE_LIST_WIDTH = 310;
+const MIN_SIDEBAR_WIDTH = 170;
+const MAX_SIDEBAR_WIDTH = 420;
+const MIN_NOTE_LIST_WIDTH = 200;
+const MAX_NOTE_LIST_WIDTH = 480;
 const DUPLICATE_TITLE_SUFFIX = ' (copy)';
 
 /** Tracks the edit → split → preview → edit cycle used by the toolbar and ⌘E. */
@@ -50,6 +56,16 @@ export default function App() {
   const [workspace, setWorkspace] = useState(null);
   const [recentWorkspaces, setRecentWorkspaces] = useState([]);
   const [isWorkspaceMenuOpen, setIsWorkspaceMenuOpen] = useState(false);
+  const [sidebarWidth, setSidebarWidth] = useState(() => {
+    const stored = Number(localStorage.getItem('sidebarWidth'));
+    return Number.isFinite(stored) && stored >= MIN_SIDEBAR_WIDTH ? stored : DEFAULT_SIDEBAR_WIDTH;
+  });
+  const [noteListWidth, setNoteListWidth] = useState(() => {
+    const stored = Number(localStorage.getItem('noteListWidth'));
+    return Number.isFinite(stored) && stored >= MIN_NOTE_LIST_WIDTH
+      ? stored
+      : DEFAULT_NOTE_LIST_WIDTH;
+  });
 
   // --- Refs shared with the editor and file inputs ---
   const editorRef = useRef(null);
@@ -95,6 +111,15 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('vim', String(vimEnabled));
   }, [vimEnabled]);
+
+  // Remember manually resized panel widths between launches.
+  useEffect(() => {
+    localStorage.setItem('sidebarWidth', String(sidebarWidth));
+  }, [sidebarWidth]);
+
+  useEffect(() => {
+    localStorage.setItem('noteListWidth', String(noteListWidth));
+  }, [noteListWidth]);
 
   // --- Recently opened workspaces + active workspace summary ---
   useEffect(() => {
@@ -438,7 +463,15 @@ export default function App() {
   const settingsTags = [...new Set(activeNotes.flatMap((candidate) => candidate.tags))].sort();
 
   return (
-    <div className={'app ' + (isSidebarOpen ? '' : 'hide-sidebar ') + (isNoteListOpen ? '' : 'hide-list')}>
+    <div
+      className={'app ' + (isSidebarOpen ? '' : 'hide-sidebar ') + (isNoteListOpen ? '' : 'hide-list')}
+      style={{
+        // Cap the stored widths against the viewport so a narrow window still
+        // leaves room for the editor.
+        '--sidebar-w': `min(${sidebarWidth}px, 35vw)`,
+        '--list-w': `min(${noteListWidth}px, 40vw)`,
+      }}
+    >
       <div className="titlebar" />
 
       <Sidebar
@@ -472,6 +505,10 @@ export default function App() {
         onSwitchWorkspace={switchWorkspace}
         onSwitchLocal={switchToLocalLibrary}
         onOpenSettings={() => setSettingsOpen(true)}
+        width={sidebarWidth}
+        minWidth={MIN_SIDEBAR_WIDTH}
+        maxWidth={MAX_SIDEBAR_WIDTH}
+        onResize={setSidebarWidth}
       />
 
       <NoteListPanel
@@ -494,6 +531,10 @@ export default function App() {
           setSelectedId(noteId);
           setNoteMenuOpen(false);
         }}
+        width={noteListWidth}
+        minWidth={MIN_NOTE_LIST_WIDTH}
+        maxWidth={MAX_NOTE_LIST_WIDTH}
+        onResize={setNoteListWidth}
       />
 
       <EditorPane

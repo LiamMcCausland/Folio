@@ -26,6 +26,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import IconButton from '../../components/IconButton.jsx';
+import PanelResizeHandle from '../../components/PanelResizeHandle.jsx';
 import {STATUSES, STATUS_COLORS} from '../../shared/ui.js';
 import {STATUS_ICONS} from '../../shared/icons.js';
 
@@ -116,7 +117,11 @@ function NotebookBranch({notebook, depth, notebooks, activeNotes, collapsed, cur
  *   onOpenFolder: () => void,
  *   onSwitchWorkspace: (path: string) => void,
  *   onSwitchLocal: () => void,
- *   onOpenSettings: () => void
+ *   onOpenSettings: () => void,
+ *   width: number,
+ *   minWidth: number,
+ *   maxWidth: number,
+ *   onResize: (width: number) => void
  * }} props
  */
 export default function Sidebar({
@@ -142,6 +147,10 @@ export default function Sidebar({
   onSwitchWorkspace,
   onSwitchLocal,
   onOpenSettings,
+  width,
+  minWidth,
+  maxWidth,
+  onResize,
 }) {
   const tags = [...new Set(activeNotes.flatMap((note) => note.tags))].sort();
   const pinnedCount = activeNotes.filter((note) => note.pinned).length;
@@ -270,6 +279,8 @@ export default function Sidebar({
           </div>
         )}
       </footer>
+
+      <PanelResizeHandle label="Resize sidebar" width={width} minWidth={minWidth} maxWidth={maxWidth} onResize={onResize} />
     </aside>
   );
 }

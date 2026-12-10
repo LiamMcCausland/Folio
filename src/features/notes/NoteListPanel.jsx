@@ -7,6 +7,7 @@
 import React from 'react';
 import {PanelLeft, Plus, Search, X, MoreHorizontal} from 'lucide-react';
 import IconButton from '../../components/IconButton.jsx';
+import PanelResizeHandle from '../../components/PanelResizeHandle.jsx';
 import NoteCard from './NoteCard.jsx';
 
 /**
@@ -26,7 +27,11 @@ import NoteCard from './NoteCard.jsx';
  *   onQueryChange: (value: string) => void,
  *   onSortChange: (value: string) => void,
  *   onRenameNotebook: () => void,
- *   onSelectNote: (id: string) => void
+ *   onSelectNote: (id: string) => void,
+ *   width: number,
+ *   minWidth: number,
+ *   maxWidth: number,
+ *   onResize: (width: number) => void
  * }} props
  */
 export default function NoteListPanel({
@@ -46,6 +51,10 @@ export default function NoteListPanel({
   onSortChange,
   onRenameNotebook,
   onSelectNote,
+  width,
+  minWidth,
+  maxWidth,
+  onResize,
 }) {
   const noteCountLabel = notes.length === 1 ? '1 note' : notes.length + ' notes';
 
@@ -109,6 +118,8 @@ export default function NoteListPanel({
       <footer className="list-footer">
         <span className="local-dot" /> Local workspace <span>Private by design</span>
       </footer>
+
+      <PanelResizeHandle label="Resize note list" width={width} minWidth={minWidth} maxWidth={maxWidth} onResize={onResize} />
     </section>
   );
 }

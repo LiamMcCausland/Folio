@@ -16,3 +16,7 @@ input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
 .cm-panels{background:var(--field)!important;color:var(--text)!important;border-color:var(--line)!important;box-shadow:0 -6px 18px #0003!important}
 .cm-vim-panel{padding:5px 10px!important;font-size:12px!important;min-height:1.6em!important}
 .cm-vim-panel input{background:transparent!important;color:var(--text)!important;font-family:"SFMono-Regular",Consolas,monospace!important}
+/* Draggable panel edges */
+.sidebar,.note-list{position:relative}
+.panel-resize{position:absolute;top:0;right:-3px;width:7px;height:100%;z-index:35;cursor:col-resize;touch-action:none}
+.panel-resize:hover,.panel-resize.dragging{background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--accent) 40%,transparent),transparent)}
