@@ -13,6 +13,8 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   FileText,
+  Folder,
+  FolderOpen,
   FolderPlus,
   HardDrive,
   PanelLeft,
@@ -49,6 +51,8 @@ function NotebookBranch({notebook, depth, notebooks, activeNotes, collapsed, cur
   const children = notebooks.filter((candidate) => candidate.parent === notebook.id);
   const directNoteCount = activeNotes.filter((note) => note.notebook === notebook.id).length;
   const isActive = currentFilter.kind === 'notebook' && currentFilter.id === notebook.id;
+  // Directories share a folder icon; files keep their page/book icon elsewhere.
+  const FolderIcon = children.length && !collapsed[notebook.id] ? FolderOpen : Folder;
 
   return (
     <React.Fragment key={notebook.id}>
@@ -65,7 +69,7 @@ function NotebookBranch({notebook, depth, notebooks, activeNotes, collapsed, cur
           )}
         </button>
         <button className="book-select" onClick={() => onChoose({kind: 'notebook', id: notebook.id})}>
-          <BookOpen size={16} style={{color: notebookColor(notebook)}} />
+          <FolderIcon size={16} style={{color: notebookColor(notebook)}} />
           <span>{notebook.name}</span>
           <small>{directNoteCount || ''}</small>
         </button>
@@ -251,7 +255,7 @@ export default function Sidebar({
                 title={recent.path}
                 onClick={() => onSwitchWorkspace(recent.path)}
               >
-                <BookOpen size={14} />
+                <Folder size={14} />
                 <span>{recent.name}</span>
               </button>
             ))}

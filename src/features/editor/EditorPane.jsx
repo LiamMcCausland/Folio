@@ -17,6 +17,7 @@ import {
   Download,
   Eye,
   FileText,
+  Folder,
   Italic,
   Link,
   List,
@@ -127,7 +128,7 @@ export default function EditorPane({
           <IconButton icon={PanelLeft} label="Toggle sidebar" onClick={onToggleSidebar} />
           <IconButton icon={PanelRight} label="Toggle note list" onClick={onToggleNoteList} />
           <span className="breadcrumb">
-            <BookOpen size={14} />
+            <Folder size={14} />
             {notebookName}
             <ChevronRight size={12} />
             <span>Note</span>
@@ -187,7 +188,7 @@ export default function EditorPane({
         />
 
         <div className="note-properties">
-          <BookOpen size={13} />
+          <Folder size={13} />
           <select
             aria-label="Notebook"
             value={note.notebook}

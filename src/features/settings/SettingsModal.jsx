@@ -4,8 +4,8 @@
  */
 import React from 'react';
 import {
-  BookOpen,
   Download,
+  Folder,
   HardDrive,
   Keyboard,
   RotateCcw,
@@ -71,7 +71,7 @@ export default function SettingsModal({
         <div className="color-settings">
           {notebooks.map((notebook) => (
             <label key={notebook.id}>
-              <BookOpen size={15} style={{color: notebookColor(notebook)}} />
+              <Folder size={15} style={{color: notebookColor(notebook)}} />
               <span>{notebook.name}</span>
               <input
                 type="color"

@@ -3,7 +3,7 @@
  * live in the parent so the list stays a simple map over visible notes.
  */
 import React from 'react';
-import {BookOpen, Pin} from 'lucide-react';
+import {Folder, Pin} from 'lucide-react';
 
 /** Strip Markdown punctuation and show a short preview of the body. */
 function previewText(body) {
@@ -34,7 +34,7 @@ export default function NoteCard({note, notebookName, notebookColor, tagColor, i
       onClick={onSelect}
     >
       <div className="card-notebook">
-        <BookOpen size={12} style={{color: notebookColor}} />
+        <Folder size={12} style={{color: notebookColor}} />
         {notebookName}
       </div>
 
