@@ -87,3 +87,15 @@ export const closeWorkspace = () => requestJson(API.workspaceClose, {method: 'PO
  * @returns {Promise<ApiResult>}
  */
 export const pickFolderViaApi = () => requestJson(API.workspacePick, {method: 'POST'});
+
+/**
+ * Reads app-level UI state (vim toggle, editor mode, open note, panel sizes).
+ * Stored server-side because localStorage is scoped to the random localhost port
+ * and therefore does not survive relaunches.
+ * @returns {Promise<ApiResult>}
+ */
+export const fetchUiState = () => requestJson(API.uiState);
+
+/** @param {object} uiState */
+export const saveUiState = (uiState) =>
+  requestJson(API.uiState, {method: 'PUT', body: uiState});

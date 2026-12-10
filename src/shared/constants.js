@@ -13,6 +13,7 @@ export const API = {
   workspaceClose: '/api/workspace/close',
   workspacePick: '/api/workspace/pick',
   workspaceFile: '/api/workspace/file',
+  uiState: '/api/ui-state',
 };
 
 /** Response header carrying the revision produced by the last save. */

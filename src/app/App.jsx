@@ -18,7 +18,7 @@ import {useLibrary} from './../hooks/useLibrary.js';
 import {createSeedData} from './../shared/seed.js';
 import {uid, stamp, downloadFile, tagColorFor, notebookColorFor} from './../shared/ui.js';
 import {selectVisibleNotes} from './../features/notes/selectVisibleNotes.js';
-import {openWorkspace, pickFolderViaApi, fetchWorkspaces, closeWorkspace, fetchLibrary} from './../shared/api.js';
+import {openWorkspace, pickFolderViaApi, fetchWorkspaces, closeWorkspace, fetchLibrary, fetchUiState, saveUiState} from './../shared/api.js';
 
 const NARROW_WINDOW_MAX_WIDTH = 850;
 const MIN_EDITOR_WIDTH = 360;
@@ -41,7 +41,9 @@ function nextEditorMode(mode) {
 
 export default function App() {
   // --- Selection, filtering and UI state ---
-  const [selectedId, setSelectedId] = useState('welcome');
+  const [selectedId, setSelectedId] = useState(
+    () => localStorage.getItem('selectedNoteId') || 'welcome',
+  );
   const [filter, setFilter] = useState({kind: 'all'});
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState(localStorage.getItem('mode') || 'split');
@@ -54,8 +56,12 @@ export default function App() {
   const [modal, setModal] = useState(null);
   const [modalValue, setModalValue] = useState('');
   const [modalParent, setModalParent] = useState('');
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
-  const [isNoteListOpen, setIsNoteListOpen] = useState(true);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(
+    () => localStorage.getItem('sidebarOpen') !== 'false',
+  );
+  const [isNoteListOpen, setIsNoteListOpen] = useState(
+    () => localStorage.getItem('noteListOpen') !== 'false',
+  );
   const [workspace, setWorkspace] = useState(null);
   const [recentWorkspaces, setRecentWorkspaces] = useState([]);
   const [isWorkspaceMenuOpen, setIsWorkspaceMenuOpen] = useState(false);
@@ -76,6 +82,8 @@ export default function App() {
   const importInputRef = useRef(null);
   const restoreInputRef = useRef(null);
   const isExclusiveOperation = useRef(false);
+  // Prevents the persistence effect from overwriting saved state before it loads.
+  const uiStateLoaded = useRef(false);
 
   // --- Library persistence (loading, autosave, revisions) ---
   function applyStoredPreferences(preferences) {
@@ -111,9 +119,27 @@ export default function App() {
     setPreference('mode', mode);
   }, [mode]);
 
+  // UI preferences live on the server: localStorage is scoped to the random
+  // localhost port used by each launch, so it cannot restore state reliably.
   useEffect(() => {
-    localStorage.setItem('vim', String(vimEnabled));
-  }, [vimEnabled]);
+    fetchUiState()
+      .then(({data}) => {
+        if (!data) return;
+        uiStateLoaded.current = true;
+        if (typeof data.vim === 'boolean') setVimEnabled(data.vim);
+        if (data.mode) setMode(data.mode);
+        if (data.theme) setTheme(data.theme);
+        if (typeof data.sidebarOpen === 'boolean') setIsSidebarOpen(data.sidebarOpen);
+        if (typeof data.noteListOpen === 'boolean') setIsNoteListOpen(data.noteListOpen);
+        if (Number.isFinite(data.sidebarWidth)) setSidebarWidth(data.sidebarWidth);
+        if (Number.isFinite(data.noteListWidth)) setNoteListWidth(data.noteListWidth);
+        if (typeof data.selectedNoteId === 'string') setSelectedId(data.selectedNoteId);
+      })
+      .catch(() => {})
+      .finally(() => {
+        uiStateLoaded.current = true;
+      });
+  }, []);
 
   // Track viewport width so panels can yield space to the editor on narrow
   // windows instead of squeezing it off-screen.
@@ -125,14 +151,24 @@ export default function App() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Remember manually resized panel widths between launches.
+  // Persist the open note, editor mode, vim toggle, panel visibility and panel
+  // widths after the initial state has loaded.
   useEffect(() => {
-    localStorage.setItem('sidebarWidth', String(sidebarWidth));
-  }, [sidebarWidth]);
-
-  useEffect(() => {
-    localStorage.setItem('noteListWidth', String(noteListWidth));
-  }, [noteListWidth]);
+    if (!uiStateLoaded.current) return;
+    const timer = setTimeout(() => {
+      saveUiState({
+        vim: vimEnabled,
+        mode,
+        theme,
+        sidebarOpen: isSidebarOpen,
+        noteListOpen: isNoteListOpen,
+        sidebarWidth,
+        noteListWidth,
+        selectedNoteId: selectedId || '',
+      }).catch(() => {});
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [vimEnabled, mode, theme, isSidebarOpen, isNoteListOpen, sidebarWidth, noteListWidth, selectedId]);
 
   // --- Recently opened workspaces + active workspace summary ---
   useEffect(() => {

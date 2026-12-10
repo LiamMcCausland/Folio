@@ -96,6 +96,21 @@ export const server=http.createServer(async(req,res)=>{
  if(desktopToken&&req.headers['x-folio-token']!==desktopToken)return send(403,{error:'Unauthorized'});
  const origin=req.headers.origin;if(origin&&!['http://'+host,...(desktopToken?[]:['http://localhost:5173','http://127.0.0.1:5173'])].includes(origin))return send(403,{error:'Origin not allowed'});
  const url=new URL(req.url,'http://'+host);
+ if(url.pathname==='/api/ui-state'){
+  const stateFile=path.join(dir,'ui-state.json');
+  if(req.method==='GET'){await boot;try{return send(200,JSON.parse(await readFile(stateFile,'utf8')));}catch{return send(200,null);}}
+  if(req.method==='PUT'){
+   if(!req.headers['content-type']?.startsWith('application/json'))return send(415,{error:'JSON required'});
+   let body='';for await(const chunk of req){body+=chunk;if(Buffer.byteLength(body)>64*1024)return send(413,{error:'UI state too large'});}
+   let value;try{value=JSON.parse(body);}catch{return send(400,{error:'Invalid UI state'});}
+   if(!value||typeof value!=='object'||Array.isArray(value))return send(400,{error:'Invalid UI state'});
+   await mkdir(dir,{recursive:true});
+   await writeFile(stateFile+'.tmp',JSON.stringify(value,null,2),{mode:0o600});
+   await rename(stateFile+'.tmp',stateFile);
+   return send(200,{ok:true});
+  }
+  return send(405,{error:'Method not allowed'});
+ }
  if(url.pathname==='/api/workspaces'&&req.method==='GET'){await boot;const s=await readStore();return send(200,{current:current?{path:current.root,name:current.name}:null,recents:s.recents});}
  if(url.pathname==='/api/workspace/close'&&req.method==='POST'){await queue.catch(()=>{});const s=await readStore();current=null;await writeStore({last:null,recents:s.recents});revision=randomUUID();return send(200,{workspace:null,recents:s.recents});}
  if(url.pathname==='/api/workspace/pick'&&req.method==='POST'){
