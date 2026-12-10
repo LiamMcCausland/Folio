@@ -10,6 +10,8 @@ import {
   BookOpen,
   ChevronDown,
   ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
   FileText,
   FolderPlus,
   HardDrive,
@@ -103,6 +105,8 @@ function NotebookBranch({notebook, depth, notebooks, activeNotes, collapsed, cur
  *   onChooseFilter: (filter: any) => void,
  *   onToggleNotebookCollapse: (id: string) => void,
  *   onNewNotebook: () => void,
+ *   onCollapseAllNotebooks: () => void,
+ *   onExpandAllNotebooks: () => void,
  *   onQuickSearch: () => void,
  *   onToggleWorkspaceMenu: () => void,
  *   onOpenFolder: () => void,
@@ -126,6 +130,8 @@ export default function Sidebar({
   onChooseFilter,
   onToggleNotebookCollapse,
   onNewNotebook,
+  onCollapseAllNotebooks,
+  onExpandAllNotebooks,
   onQuickSearch,
   onToggleWorkspaceMenu,
   onOpenFolder,
@@ -166,7 +172,11 @@ export default function Sidebar({
 
         <div className="section-title">
           NOTEBOOKS
-          <IconButton icon={Plus} label="New notebook" onClick={onNewNotebook} />
+          <span className="section-title-actions">
+            <IconButton icon={ChevronsDownUp} label="Collapse all notebooks" onClick={onCollapseAllNotebooks} />
+            <IconButton icon={ChevronsUpDown} label="Expand all notebooks" onClick={onExpandAllNotebooks} />
+            <IconButton icon={Plus} label="New notebook" onClick={onNewNotebook} />
+          </span>
         </div>
 
         {topLevelNotebooks.map((notebook) => (

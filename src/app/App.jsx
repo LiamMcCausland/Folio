@@ -453,6 +453,14 @@ export default function App() {
           setCollapsedNotebooks((current) => ({...current, [notebookId]: !current[notebookId]}))
         }
         onNewNotebook={() => openEditModal('notebook', '', filter.kind === 'notebook' ? filter.id : '')}
+        onCollapseAllNotebooks={() => {
+          const collapsed = {};
+          db.notebooks.forEach((book) => {
+            collapsed[book.id] = true;
+          });
+          setCollapsedNotebooks(collapsed);
+        }}
+        onExpandAllNotebooks={() => setCollapsedNotebooks({})}
         onQuickSearch={() => searchInputRef.current?.focus()}
         onToggleWorkspaceMenu={() => setIsWorkspaceMenuOpen((open) => !open)}
         onOpenFolder={openFolder}
