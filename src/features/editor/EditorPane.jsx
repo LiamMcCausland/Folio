@@ -58,6 +58,7 @@ const FORMAT_ACTIONS = [
  *   saveStatus: string,
  *   isMenuOpen: boolean,
  *   hasWorkspace: boolean,
+ *   vimEnabled: boolean,
  *   tagColor: (tag: string) => string,
  *   editorRef: React.RefObject<any>,
  *   onToggleSidebar: () => void,
@@ -82,6 +83,7 @@ export default function EditorPane({
   saveStatus,
   isMenuOpen,
   hasWorkspace,
+  vimEnabled,
   tagColor,
   editorRef,
   onToggleSidebar,
@@ -250,6 +252,7 @@ export default function EditorPane({
               key={note.id}
               ref={editorRef}
               value={note.body}
+              vimEnabled={vimEnabled}
               onChange={(body) => onPatch({body})}
             />
           </div>

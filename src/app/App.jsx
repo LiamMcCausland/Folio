@@ -37,6 +37,7 @@ export default function App() {
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState(localStorage.getItem('mode') || 'split');
   const [theme, setTheme] = useState(localStorage.getItem('theme') || 'warm');
+  const [vimEnabled, setVimEnabled] = useState(localStorage.getItem('vim') === 'true');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [noteMenuOpen, setNoteMenuOpen] = useState(false);
   const [collapsedNotebooks, setCollapsedNotebooks] = useState({});
@@ -90,6 +91,10 @@ export default function App() {
     localStorage.setItem('mode', mode);
     setPreference('mode', mode);
   }, [mode]);
+
+  useEffect(() => {
+    localStorage.setItem('vim', String(vimEnabled));
+  }, [vimEnabled]);
 
   // --- Recently opened workspaces + active workspace summary ---
   useEffect(() => {
@@ -499,6 +504,7 @@ export default function App() {
         saveStatus={saveStatus}
         isMenuOpen={noteMenuOpen}
         hasWorkspace={Boolean(workspace)}
+        vimEnabled={vimEnabled}
         editorRef={editorRef}
         tagColor={tagColor}
         onToggleSidebar={() => setIsSidebarOpen((open) => !open)}
@@ -553,11 +559,13 @@ export default function App() {
       {settingsOpen && (
         <SettingsModal
           theme={theme}
+          vimEnabled={vimEnabled}
           notebooks={db.notebooks}
           tags={settingsTags}
           tagColor={tagColor}
           notebookColor={notebookColor}
           onChangeTheme={setTheme}
+          onToggleVim={setVimEnabled}
           onChangeNotebookColor={(notebookId, color) =>
             change((current) => ({
               ...current,

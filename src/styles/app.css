@@ -11,3 +11,4 @@
 .markdown img{max-width:100%;height:auto;border-radius:6px;display:block;margin:16px 0}.mermaid{margin:18px 0;padding:12px;background:var(--preview);border:1px solid var(--line);border-radius:8px;overflow:auto;text-align:center}.mermaid svg{max-width:100%;height:auto}.mermaid-fallback{font-size:11px}
 .editor-toggles{display:flex;align-items:center;gap:8px;min-width:0}
 .section-title-actions{display:flex;align-items:center;gap:2px}
+input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}

@@ -13,6 +13,7 @@
     "build:mac": "npm run build && electron-builder --mac --arm64 --dir"
   },
   "dependencies": {
+    "@replit/codemirror-vim": "^6.4.0",
     "highlight.js": "^11.11.0",
     "lucide-react": "^0.468.0",
     "mermaid": "^11.17.2",

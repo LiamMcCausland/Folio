@@ -18,11 +18,13 @@ import {THEMES} from '../../shared/ui.js';
 /**
  * @param {{
  *   theme: string,
+ *   vimEnabled: boolean,
  *   notebooks: any[],
  *   tags: string[],
  *   tagColor: (tag: string) => string,
  *   notebookColor: (notebook: any) => string,
  *   onChangeTheme: (theme: string) => void,
+ *   onToggleVim: (enabled: boolean) => void,
  *   onChangeNotebookColor: (notebookId: string, color: string) => void,
  *   onChangeTagColor: (tag: string, color: string) => void,
  *   onImport: () => void,
@@ -33,11 +35,13 @@ import {THEMES} from '../../shared/ui.js';
  */
 export default function SettingsModal({
   theme,
+  vimEnabled,
   notebooks,
   tags,
   tagColor,
   notebookColor,
   onChangeTheme,
+  onToggleVim,
   onChangeNotebookColor,
   onChangeTagColor,
   onImport,
@@ -65,6 +69,19 @@ export default function SettingsModal({
               </option>
             ))}
           </select>
+        </div>
+
+        <div className="settings-row">
+          <div>
+            <strong>Vim keybindings</strong>
+            <p>Use Vim motions (normal/insert/visual) in the Markdown editor.</p>
+          </div>
+          <input
+            type="checkbox"
+            aria-label="Vim keybindings"
+            checked={vimEnabled}
+            onChange={(event) => onToggleVim(event.target.checked)}
+          />
         </div>
 
         <h3>Notebook colors</h3>
