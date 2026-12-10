@@ -35,3 +35,8 @@ input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
 .cm-live-link{color:var(--accent);text-decoration:underline}
 .cm-live-strike{text-decoration:line-through;opacity:.7}
 .cm-live-strong{font-weight:700}.cm-live-em{font-style:italic}
+/* Live mode: fenced code + math */
+.cm-live-codeblock{background:color-mix(in srgb,var(--field) 70%,transparent)}
+.cm-live-math{padding:0 2px;border-radius:3px}
+.cm-live-math .katex-display{margin:0}
+.cm-live-math-block{display:inline-block;margin:6px 0;padding:6px 2px;width:100%;text-align:center;overflow-x:auto}

@@ -8,7 +8,9 @@
 import React from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import remarkMath from 'remark-math';
 import rehypeHighlight from 'rehype-highlight';
+import rehypeKatex from 'rehype-katex';
 import Mermaid from './Mermaid.jsx';
 import {resolveImageSource} from '../../shared/ui.js';
 
@@ -60,8 +62,8 @@ export default function MarkdownPreview({body, noteId, hasWorkspace, theme}) {
   return (
     <article className="markdown">
       <Markdown
-        remarkPlugins={[remarkGfm]}
-        rehypePlugins={[rehypeHighlight]}
+        remarkPlugins={[remarkGfm, remarkMath]}
+        rehypePlugins={[rehypeHighlight, rehypeKatex]}
         components={components}
       >
         {body || '*Your preview will appear here.*'}

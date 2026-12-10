@@ -11,6 +11,7 @@ import {EditorState, Compartment} from '@codemirror/state';
 import {vim} from '@replit/codemirror-vim';
 import {livePreview} from './livePreview.js';
 import {markdown} from '@codemirror/lang-markdown';
+import {languages} from '@codemirror/language-data';
 import {syntaxHighlighting, HighlightStyle} from '@codemirror/language';
 import {tags} from '@lezer/highlight';
 
@@ -25,6 +26,15 @@ const syntaxColors = HighlightStyle.define([
   {tag: tags.url, color: 'var(--accent)'},
   {tag: tags.quote, color: 'var(--syntax-marker)'},
   {tag: tags.list, color: 'var(--syntax-marker)'},
+  // Fenced code: colours come from the embedded language grammar.
+  {tag: tags.keyword, color: 'var(--syntax-marker)', fontWeight: '600'},
+  {tag: tags.string, color: 'var(--syntax-code)'},
+  {tag: tags.comment, color: 'var(--muted)', fontStyle: 'italic'},
+  {tag: [tags.number, tags.bool, tags.null], color: 'var(--syntax-code)'},
+  {tag: [tags.function(tags.variableName), tags.function(tags.propertyName)], color: 'var(--accent)'},
+  {tag: [tags.typeName, tags.className], color: 'var(--syntax-heading)'},
+  {tag: tags.propertyName, color: 'var(--text)'},
+  {tag: tags.operator, color: 'var(--muted)'},
 ]);
 
 /**
@@ -73,7 +83,7 @@ const CodeMirrorEditor = forwardRef(function CodeMirrorEditor({value, onChange, 
           lineNumbers(),
           highlightActiveLine(),
           drawSelection(),
-          markdown(),
+          markdown({codeLanguages: languages}),
           syntaxHighlighting(syntaxColors),
           vimCompartment.current.of(vimEnabled ? vim() : []),
           previewCompartment.current.of(livePreviewEnabled ? livePreview() : []),

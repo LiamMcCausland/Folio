@@ -142,7 +142,7 @@ export const server=http.createServer(async(req,res)=>{
  if(req.method!=='GET')return send(405,{error:'Method not allowed'});
  const base=path.join(root,'dist');let file=path.resolve(base,'.'+decodeURIComponent(url.pathname));if(!file.startsWith(base+path.sep)&&file!==base)return send(403,{error:'Forbidden'});
  if(url.pathname==='/')file=path.join(base,'index.html');
- try{const data=await readFile(file);res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"});res.end(data);}catch(e){if(e.code==='ENOENT')return send(404,{error:'App not built. Run npm run build first.'});throw e;}
+ try{const data=await readFile(file);res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"});res.end(data);}catch(e){if(e.code==='ENOENT')return send(404,{error:'App not built. Run npm run build first.'});throw e;}
  }catch(e){console.error(e);send(500,{error:'Unable to read or save library. Check server log.'});}
 });
 if(process.argv[1]===fileURLToPath(import.meta.url))server.listen(port,'127.0.0.1',()=>console.log('Folio: http://127.0.0.1:'+server.address().port));
