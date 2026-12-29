@@ -6,19 +6,32 @@
  * keyboard shortcuts. Presentational panels live in features/* and receive data
  * plus callbacks, so layout code stays easy to scan.
  */
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {BookOpen, X} from 'lucide-react';
 import Sidebar from './../features/sidebar/Sidebar.jsx';
 import NoteListPanel from './../features/notes/NoteListPanel.jsx';
+import TaskListPanel from './../features/notes/TaskListPanel.jsx';
+import BoardPanel from './../features/notes/BoardPanel.jsx';
 import EditorPane from './../features/editor/EditorPane.jsx';
 import EditModal from './../features/modals/EditModal.jsx';
+import QuickSwitcher from './../features/modals/QuickSwitcher.jsx';
 import SettingsModal from './../features/settings/SettingsModal.jsx';
 import IconButton from './../components/IconButton.jsx';
 import {useLibrary} from './../hooks/useLibrary.js';
 import {createSeedData} from './../shared/seed.js';
 import {uid, stamp, downloadFile, tagColorFor, notebookColorFor} from './../shared/ui.js';
 import {selectVisibleNotes} from './../features/notes/selectVisibleNotes.js';
-import {openWorkspace, pickFolderViaApi, fetchWorkspaces, closeWorkspace, fetchLibrary, fetchUiState, saveUiState} from './../shared/api.js';
+import {buildWikiIndex, resolveWikiTarget} from './../shared/wikiLinks.js';
+import {renderTemplate, DEFAULT_DAILY_TEMPLATE} from './../shared/templates.js';
+import {
+  extractTasks,
+  taskCounts,
+  selectTasks,
+  localDateString,
+  setTaskCompletedInBody,
+  setTaskDueInBody,
+} from './../shared/tasks.js';
+import {openWorkspace, pickFolderViaApi, fetchWorkspaces, closeWorkspace, fetchLibrary, fetchUiState, saveUiState, uploadWorkspaceImage} from './../shared/api.js';
 
 const NARROW_WINDOW_MAX_WIDTH = 850;
 const MIN_EDITOR_WIDTH = 360;
@@ -65,6 +78,9 @@ export default function App() {
   const [workspace, setWorkspace] = useState(null);
   const [recentWorkspaces, setRecentWorkspaces] = useState([]);
   const [isWorkspaceMenuOpen, setIsWorkspaceMenuOpen] = useState(false);
+  const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
+  const [dailyFolder, setDailyFolder] = useState('Journal');
+  const [dailyTemplate, setDailyTemplate] = useState(DEFAULT_DAILY_TEMPLATE);
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     const stored = Number(localStorage.getItem('sidebarWidth'));
     return Number.isFinite(stored) && stored >= MIN_SIDEBAR_WIDTH ? stored : DEFAULT_SIDEBAR_WIDTH;
@@ -134,6 +150,8 @@ export default function App() {
         if (Number.isFinite(data.sidebarWidth)) setSidebarWidth(data.sidebarWidth);
         if (Number.isFinite(data.noteListWidth)) setNoteListWidth(data.noteListWidth);
         if (typeof data.selectedNoteId === 'string') setSelectedId(data.selectedNoteId);
+        if (typeof data.dailyFolder === 'string') setDailyFolder(data.dailyFolder);
+        if (typeof data.dailyTemplate === 'string') setDailyTemplate(data.dailyTemplate);
       })
       .catch(() => {})
       .finally(() => {
@@ -165,10 +183,12 @@ export default function App() {
         sidebarWidth,
         noteListWidth,
         selectedNoteId: selectedId || '',
+        dailyFolder,
+        dailyTemplate,
       }).catch(() => {});
     }, 300);
     return () => clearTimeout(timer);
-  }, [vimEnabled, mode, theme, isSidebarOpen, isNoteListOpen, sidebarWidth, noteListWidth, selectedId]);
+  }, [vimEnabled, mode, theme, isSidebarOpen, isNoteListOpen, sidebarWidth, noteListWidth, selectedId, dailyFolder, dailyTemplate]);
 
   // --- Recently opened workspaces + active workspace summary ---
   useEffect(() => {
@@ -192,6 +212,16 @@ export default function App() {
         case 'k':
           event.preventDefault();
           searchInputRef.current?.focus();
+          break;
+        case 'p':
+          event.preventDefault();
+          setQuickSwitcherOpen(true);
+          break;
+        case 'd':
+          if (event.shiftKey) {
+            event.preventDefault();
+            openDailyNote();
+          }
           break;
         case 'e':
           event.preventDefault();
@@ -223,9 +253,17 @@ export default function App() {
           ? 'Pinned notes'
           : filter.kind === 'trash'
             ? 'Trash'
-            : filter.id;
+            : filter.kind === 'tasks'
+              ? {today: 'Today', overdue: 'Overdue', upcoming: 'Upcoming', open: 'All open tasks'}[filter.id] || 'Tasks'
+              : filter.id;
+  const today = localDateString();
+  const allTasks = useMemo(() => (db ? extractTasks(db.notes) : []), [db?.notes]);
+  const countingTasks = taskCounts(allTasks, today);
+  const visibleTasks = filter.kind === 'tasks' ? selectTasks(allTasks, filter.id, today) : [];
   const tagColor = (tag) => tagColorFor(tag, db?.tagColors);
   const notebookColor = (notebook) => notebookColorFor(notebook);
+  const wikiIndex = useMemo(() => (db ? buildWikiIndex(db.notes) : new Map()), [db?.notes]);
+  const backlinks = note ? wikiIndex.get(note.id) || [] : [];
 
   // Keep the selection valid when filtering or after deleting the active note.
   useEffect(() => {
@@ -268,6 +306,149 @@ export default function App() {
       ...current,
       notes: current.notes.map((candidate) =>
         candidate.id === selectedId ? {...candidate, ...fields, updated: stamp()} : candidate,
+      ),
+    }));
+  }
+
+  function openNote(targetNote) {
+    if (!targetNote) return;
+    setFilter(targetNote.trashed ? {kind: 'trash'} : {kind: 'notebook', id: targetNote.notebook});
+    setQuery('');
+    setSelectedId(targetNote.id);
+    setNoteMenuOpen(false);
+    setQuickSwitcherOpen(false);
+  }
+
+  async function pasteImageFile(file) {
+    if (!workspace) {
+      setError('Open a folder workspace to store pasted images.');
+      return '';
+    }
+    try {
+      const uploaded = await uploadWorkspaceImage(file);
+      return uploaded.markdown || '![[' + uploaded.name + ']]';
+    } catch (uploadError) {
+      setError(uploadError.message || 'Could not save pasted image');
+      return '';
+    }
+  }
+
+  function openDailyNote() {
+    if (!db?.notebooks.length) return;
+    const dateValue = localDateString();
+    const folderName = (dailyFolder || 'Journal').trim() || 'Journal';
+    const topLevel = (book) => !book.parent || book.parent === '.';
+    let notebook = db.notebooks.find(
+      (book) => topLevel(book) && book.name.toLowerCase() === folderName.toLowerCase(),
+    );
+    const existing =
+      db.notes.find(
+        (candidate) =>
+          !candidate.trashed &&
+          candidate.title === dateValue &&
+          (!notebook || candidate.notebook === notebook.id),
+      ) || db.notes.find((candidate) => !candidate.trashed && candidate.title === dateValue);
+    if (existing) {
+      openNote(existing);
+      return;
+    }
+
+    let notebookId;
+    if (notebook) {
+      notebookId = notebook.id;
+    } else {
+      const createdBook = {id: uid(), name: folderName, parent: workspace ? '.' : null};
+      notebookId = createdBook.id;
+      change((current) => ({...current, notebooks: [...current.notebooks, createdBook]}));
+    }
+
+    const createdNote = {
+      id: uid(),
+      title: dateValue,
+      body: renderTemplate(dailyTemplate || DEFAULT_DAILY_TEMPLATE, {date: dateValue, title: dateValue}),
+      notebook: notebookId,
+      tags: [],
+      status: 'Active',
+      pinned: false,
+      trashed: false,
+      created: stamp(),
+      updated: stamp(),
+    };
+    change((current) => ({...current, notes: [createdNote, ...current.notes]}));
+    setFilter({kind: 'notebook', id: notebookId});
+    setQuery('');
+    setSelectedId(createdNote.id);
+    setNoteMenuOpen(false);
+  }
+
+  function openWikiTarget(rawTarget) {
+    const target = String(rawTarget || '').trim();
+    if (!target || !db) return;
+    const existing = resolveWikiTarget(activeNotes, target) || resolveWikiTarget(db.notes, target);
+    if (existing) {
+      openNote(existing);
+      return;
+    }
+    const currentNote = db.notes.find((candidate) => candidate.id === selectedId);
+    const notebookId = currentNote && !currentNote.trashed
+      ? currentNote.notebook
+      : filter.kind === 'notebook'
+        ? filter.id
+        : db.notebooks[0].id;
+    const title = target.split('/').filter(Boolean).pop() || target;
+    const createdNote = {
+      id: uid(),
+      title,
+      body: '',
+      notebook: notebookId,
+      tags: [],
+      status: 'Active',
+      pinned: false,
+      trashed: false,
+      created: stamp(),
+      updated: stamp(),
+    };
+    change((current) => ({...current, notes: [createdNote, ...current.notes]}));
+    setFilter({kind: 'notebook', id: notebookId});
+    setQuery('');
+    setSelectedId(createdNote.id);
+    setMode('edit');
+    setNoteMenuOpen(false);
+  }
+
+  function updateTaskBody(noteId, lineIndex, updater) {
+    change((current) => ({
+      ...current,
+      notes: current.notes.map((candidate) =>
+        candidate.id === noteId
+          ? {...candidate, body: updater(candidate.body), updated: stamp()}
+          : candidate,
+      ),
+    }));
+  }
+
+  function toggleTask(task, completed) {
+    updateTaskBody(task.noteId, task.lineIndex, (body) =>
+      setTaskCompletedInBody(body, task.lineIndex, completed),
+    );
+  }
+
+  function setTaskDue(task, dueDate) {
+    updateTaskBody(task.noteId, task.lineIndex, (body) =>
+      setTaskDueInBody(body, task.lineIndex, dueDate),
+    );
+  }
+
+  function openTask(task) {
+    setSelectedId(task.noteId);
+    setNoteMenuOpen(false);
+  }
+
+  function setNoteStatus(noteId, status) {
+    change((current) => ({
+      ...current,
+      notes: current.notes.map((candidate) =>
+        candidate.id === noteId ? {...candidate, status, updated: stamp()} : candidate,
       ),
     }));
   }
@@ -540,7 +721,7 @@ export default function App() {
 
   return (
     <div
-      className={'app ' + (isSidebarOpen ? '' : 'hide-sidebar ') + (isNoteListOpen ? '' : 'hide-list')}
+      className={'app ' + (isSidebarOpen ? '' : 'hide-sidebar ') + (isNoteListOpen ? '' : 'hide-list') + (filter.kind === 'board' ? ' show-board' : '')}
       style={{
         // Cap the stored widths against the viewport so a narrow window still
         // leaves room for the editor.
@@ -556,6 +737,7 @@ export default function App() {
         notebooks={db.notebooks}
         filter={filter}
         collapsed={collapsedNotebooks}
+        selectedId={selectedId}
         tagColor={tagColor}
         notebookColor={notebookColor}
         workspace={workspace}
@@ -566,6 +748,7 @@ export default function App() {
         onToggleNotebookCollapse={(notebookId) =>
           setCollapsedNotebooks((current) => ({...current, [notebookId]: !current[notebookId]}))
         }
+        onOpenNote={openNote}
         onNewNotebook={() => openEditModal('notebook', '', filter.kind === 'notebook' ? filter.id : '')}
         onCollapseAllNotebooks={() => {
           const collapsed = {};
@@ -578,41 +761,70 @@ export default function App() {
         onQuickSearch={() => searchInputRef.current?.focus()}
         onToggleWorkspaceMenu={() => setIsWorkspaceMenuOpen((open) => !open)}
         onOpenFolder={openFolder}
+        onOpenDailyNote={openDailyNote}
         onSwitchWorkspace={switchWorkspace}
         onSwitchLocal={switchToLocalLibrary}
         onOpenSettings={() => setSettingsOpen(true)}
+        taskCounts={countingTasks}
         width={effectiveSidebarWidth}
         minWidth={MIN_SIDEBAR_WIDTH}
         maxWidth={MAX_SIDEBAR_WIDTH}
         onResize={setSidebarWidth}
       />
 
-      <NoteListPanel
-        title={listTitle}
-        notes={visibleNotes}
-        selectedId={selectedId}
-        query={query}
-        sort={sort}
-        canRenameNotebook={filter.kind === 'notebook'}
-        searchRef={searchInputRef}
-        notebookById={(notebookId) => db.notebooks.find((book) => book.id === notebookId)}
-        notebookColorFor={notebookColor}
-        tagColor={tagColor}
-        onToggleSidebar={() => setIsSidebarOpen((open) => !open)}
-        onNewNote={() => newNote()}
-        onQueryChange={setQuery}
-        onSortChange={setSort}
-        onRenameNotebook={() => openEditModal('rename', listTitle)}
-        onSelectNote={(noteId) => {
-          setSelectedId(noteId);
-          setNoteMenuOpen(false);
-        }}
-        width={effectiveNoteListWidth}
-        minWidth={MIN_NOTE_LIST_WIDTH}
-        maxWidth={MAX_NOTE_LIST_WIDTH}
-        onResize={setNoteListWidth}
-      />
+      {filter.kind === 'board' ? (
+        <BoardPanel
+          notes={activeNotes}
+          tagColor={tagColor}
+          notebookById={(notebookId) => db.notebooks.find((book) => book.id === notebookId)}
+          notebookColorFor={notebookColor}
+          onOpenNote={openNote}
+          onChangeStatus={setNoteStatus}
+          onToggleSidebar={() => setIsSidebarOpen((open) => !open)}
+        />
+      ) : filter.kind === 'tasks' ? (
+        <TaskListPanel
+          title={listTitle}
+          tasks={visibleTasks}
+          today={today}
+          onToggleTask={toggleTask}
+          onSetDue={setTaskDue}
+          onOpenTask={openTask}
+          onToggleSidebar={() => setIsSidebarOpen((open) => !open)}
+          width={effectiveNoteListWidth}
+          minWidth={MIN_NOTE_LIST_WIDTH}
+          maxWidth={MAX_NOTE_LIST_WIDTH}
+          onResize={setNoteListWidth}
+        />
+      ) : (
+        <NoteListPanel
+          title={listTitle}
+          notes={visibleNotes}
+          selectedId={selectedId}
+          query={query}
+          sort={sort}
+          canRenameNotebook={filter.kind === 'notebook'}
+          searchRef={searchInputRef}
+          notebookById={(notebookId) => db.notebooks.find((book) => book.id === notebookId)}
+          notebookColorFor={notebookColor}
+          tagColor={tagColor}
+          onToggleSidebar={() => setIsSidebarOpen((open) => !open)}
+          onNewNote={() => newNote()}
+          onQueryChange={setQuery}
+          onSortChange={setSort}
+          onRenameNotebook={() => openEditModal('rename', listTitle)}
+          onSelectNote={(noteId) => {
+            setSelectedId(noteId);
+            setNoteMenuOpen(false);
+          }}
+          width={effectiveNoteListWidth}
+          minWidth={MIN_NOTE_LIST_WIDTH}
+          maxWidth={MAX_NOTE_LIST_WIDTH}
+          onResize={setNoteListWidth}
+        />
+      )}
 
+      {filter.kind !== 'board' && (
       <EditorPane
         note={note}
         notebooks={db.notebooks}
@@ -630,7 +842,7 @@ export default function App() {
         onSetMode={setMode}
         onToggleMenu={() => setNoteMenuOpen((open) => !open)}
         onDuplicate={duplicateNote}
-        onNewFromTemplate={() => newNote(true)}
+        onNewFromTemplate={openDailyNote}
         onExportMarkdown={exportNoteMarkdown}
         onToggleTrash={() => {
           patchNote({trashed: !note.trashed});
@@ -639,7 +851,13 @@ export default function App() {
         onOpenTagEditor={() => openEditModal('tags', note?.tags.join(', '))}
         formatSelection={formatSelection}
         onNewNote={() => newNote()}
+        backlinks={backlinks}
+        resolveWikiTarget={(target) => resolveWikiTarget(activeNotes, target)}
+        onOpenWikiLink={openWikiTarget}
+        onOpenBacklink={(noteId) => openNote(db.notes.find((candidate) => candidate.id === noteId))}
+        onPasteImage={pasteImageFile}
       />
+      )}
 
       {error && (
         <div className="error-toast" role="alert">
@@ -670,6 +888,16 @@ export default function App() {
             patchNote({tags: []});
             setModal(null);
           }}
+        />
+      )}
+
+      {quickSwitcherOpen && (
+        <QuickSwitcher
+          notes={db.notes}
+          notebookById={(notebookId) => db.notebooks.find((book) => book.id === notebookId)}
+          notebookColorFor={notebookColor}
+          onSelect={openNote}
+          onClose={() => setQuickSwitcherOpen(false)}
         />
       )}
 
@@ -704,6 +932,10 @@ export default function App() {
           }
           onRestore={() => restoreInputRef.current.click()}
           onClose={() => setSettingsOpen(false)}
+          dailyFolder={dailyFolder}
+          dailyTemplate={dailyTemplate}
+          onChangeDailyFolder={setDailyFolder}
+          onChangeDailyTemplate={setDailyTemplate}
         />
       )}
 

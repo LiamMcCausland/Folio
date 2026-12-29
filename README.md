@@ -122,14 +122,29 @@ npm test          # server and storage tests
 npm run test:e2e  # Playwright browser tests
 ```
 
-## Building for macOS
+## Building for macOS, Linux and Windows
 
 ```bash
+# macOS
 npm run build:mac                                  # unpacked app in release/mac-arm64
 npx electron-builder --mac dmg zip --arm64         # DMG and ZIP installers
+
+# Linux (AppImage and tar.gz; host architecture by default)
+npm run build:linux
+npm run build:linux:dir                            # unpacked folder for a quick check
+npm run build:linux:x64                            # force x64 (also :arm64)
+
+# Windows (NSIS installer and zip; host architecture by default)
+npm run build:win
+npm run build:win:dir                              # unpacked folder for a quick check
+npm run build:win:x64                              # force x64 (also :arm64)
 ```
 
-The build is unsigned; distribute it only to people who are comfortable opening an unsigned app.
+Builds are unsigned; distribute them only to people who are comfortable opening an unsigned app.
+
+Electron targets are best built on their own OS (or in CI). Cross-building Windows from macOS/Linux requires Wine for installer metadata/signing; use a Windows machine or CI runner if Wine is not installed. Linux packages are emitted into `release/` alongside the desktop entry and icon; Windows builds use `build/icon.ico` and Linux/macOS use `build/icon.png`.
+
+On Linux the window uses the native window-control overlay (same 30px drag strip as Windows); on macOS it keeps the traffic lights. The application menu adapts per platform.
 
 ## Project structure
 
@@ -162,7 +177,7 @@ scripts/               Manual desktop smoke test
 
 ## Data and privacy
 
-The desktop app stores its data in `~/Library/Application Support/Folio` (override with `FOLIO_USER_DATA`). Library mode persists notes to `library.json`; workspace mode reads and writes your Markdown files in place and keeps only metadata and UI state in the app data directory. Notes are stored unencrypted; anyone with access to those files can read them.
+The desktop app stores its data in the OS user-data directory (`~/Library/Application Support/Folio` on macOS, `%APPDATA%\Folio` on Windows, `~/.config/Folio` on Linux; override with `FOLIO_USER_DATA`). Library mode persists notes to `library.json`; workspace mode reads and writes your Markdown files in place and keeps only metadata and UI state in the app data directory. Notes are stored unencrypted; anyone with access to those files can read them.
 
 ## License
 

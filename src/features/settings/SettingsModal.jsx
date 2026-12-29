@@ -4,6 +4,7 @@
  */
 import React from 'react';
 import {
+  CalendarDays,
   Download,
   Folder,
   HardDrive,
@@ -30,7 +31,11 @@ import {THEMES} from '../../shared/ui.js';
  *   onImport: () => void,
  *   onExport: () => void,
  *   onRestore: () => void,
- *   onClose: () => void
+ *   onClose: () => void,
+ *   dailyFolder: string,
+ *   dailyTemplate: string,
+ *   onChangeDailyFolder: (value: string) => void,
+ *   onChangeDailyTemplate: (value: string) => void
  * }} props
  */
 export default function SettingsModal({
@@ -48,6 +53,10 @@ export default function SettingsModal({
   onExport,
   onRestore,
   onClose,
+  dailyFolder,
+  dailyTemplate,
+  onChangeDailyFolder,
+  onChangeDailyTemplate,
 }) {
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -82,6 +91,36 @@ export default function SettingsModal({
             checked={vimEnabled}
             onChange={(event) => onToggleVim(event.target.checked)}
           />
+        </div>
+
+        <h3><CalendarDays size={16} /> Daily note</h3>
+        <div className="settings-row">
+          <div>
+            <strong>Daily note folder</strong>
+            <p>Folder where today's journal note is created.</p>
+          </div>
+          <input
+            className="settings-text"
+            aria-label="Daily note folder"
+            value={dailyFolder}
+            placeholder="Journal"
+            onChange={(event) => onChangeDailyFolder(event.target.value)}
+          />
+        </div>
+        <div className="settings-template">
+          <label>
+            Daily note template
+            <textarea
+              aria-label="Daily note template"
+              rows={7}
+              value={dailyTemplate}
+              onChange={(event) => onChangeDailyTemplate(event.target.value)}
+            />
+          </label>
+          <p className="muted small">
+            Variables: {'{{date}}'}, {'{{date:YYYY-MM-DD}}'}, {'{{date:dddd, MMMM D}}'}, {'{{time}}'},
+            {' '}{'{{title}}'}, {'{{weekday}}'}, {'{{yesterday}}'}, {'{{tomorrow}}'}.
+          </p>
         </div>
 
         <h3>Notebook colors</h3>
@@ -142,6 +181,8 @@ export default function SettingsModal({
         <div className="shortcuts">
           <span>New note<kbd>⌘ / Ctrl N</kbd></span>
           <span>Search notes<kbd>⌘ / Ctrl K</kbd></span>
+          <span>Quick switcher<kbd>⌘ / Ctrl P</kbd></span>
+          <span>Daily note<kbd>⌘ / Ctrl ⇧ D</kbd></span>
           <span>Switch editor mode<kbd>⌘ / Ctrl E</kbd></span>
           <span>Save now<kbd>⌘ / Ctrl S</kbd></span>
         </div>

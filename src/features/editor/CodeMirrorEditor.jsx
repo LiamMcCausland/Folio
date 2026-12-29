@@ -14,6 +14,7 @@ import {markdown} from '@codemirror/lang-markdown';
 import {languages} from '@codemirror/language-data';
 import {syntaxHighlighting, HighlightStyle} from '@codemirror/language';
 import {tags} from '@lezer/highlight';
+import {findWikiLinkAt} from '../../shared/wikiLinks.js';
 
 /** Token colours reuse CSS variables so themes restyle the editor automatically. */
 const syntaxColors = HighlightStyle.define([
@@ -42,10 +43,14 @@ const syntaxColors = HighlightStyle.define([
  *   value: string,
  *   onChange: (value: string) => void,
  *   vimEnabled: boolean,
- *   livePreviewEnabled: boolean
+ *   livePreviewEnabled: boolean,
+ *   noteId?: string,
+ *   hasWorkspace?: boolean,
+ *   onOpenWikiLink?: (target: string) => void,
+ *   onPasteImage?: (file: File) => Promise<string>
  * }} props
  */
-const CodeMirrorEditor = forwardRef(function CodeMirrorEditor({value, onChange, vimEnabled, livePreviewEnabled}, ref) {
+const CodeMirrorEditor = forwardRef(function CodeMirrorEditor({value, onChange, vimEnabled, livePreviewEnabled, noteId, hasWorkspace, onOpenWikiLink, onPasteImage}, ref) {
   const hostRef = useRef(null);
   const viewRef = useRef(null);
   // A compartment lets us add/remove vim keybindings without rebuilding the view.
@@ -54,6 +59,10 @@ const CodeMirrorEditor = forwardRef(function CodeMirrorEditor({value, onChange, 
   const previewCompartment = useRef(new Compartment());
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const onOpenWikiLinkRef = useRef(onOpenWikiLink);
+  onOpenWikiLinkRef.current = onOpenWikiLink;
+  const onPasteImageRef = useRef(onPasteImage);
+  onPasteImageRef.current = onPasteImage;
 
   // The formatting toolbar only needs these four operations, so expose just
   // those instead of the whole EditorView.
@@ -86,13 +95,54 @@ const CodeMirrorEditor = forwardRef(function CodeMirrorEditor({value, onChange, 
           markdown({codeLanguages: languages}),
           syntaxHighlighting(syntaxColors),
           vimCompartment.current.of(vimEnabled ? vim() : []),
-          previewCompartment.current.of(livePreviewEnabled ? livePreview() : []),
+          previewCompartment.current.of(livePreviewEnabled ? livePreview({noteId, hasWorkspace}) : []),
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({
             'aria-label': 'Markdown editor',
             role: 'textbox',
             'aria-multiline': 'true',
             spellcheck: 'false',
+          }),
+          EditorView.domEventHandlers({
+            paste(event, view) {
+              const items = event.clipboardData?.items;
+              if (!items || !onPasteImageRef.current) return false;
+              const imageItem = [...items].find(
+                (item) => item.kind === 'file' && item.type.startsWith('image/'),
+              );
+              if (!imageItem) return false;
+              event.preventDefault();
+              const file = imageItem.getAsFile();
+              if (!file) return true;
+              const {from, to} = view.state.selection.main;
+              const pasteFrom = from;
+              const pasteTo = to;
+              Promise.resolve(onPasteImageRef.current(file))
+                .then((markdown) => {
+                  if (!markdown || viewRef.current !== view) return;
+                  const length = view.state.doc.length;
+                  const start = Math.min(pasteFrom, length);
+                  const end = Math.min(pasteTo, length);
+                  view.dispatch({
+                    changes: {from: start, to: end, insert: markdown},
+                    selection: {anchor: start + markdown.length},
+                  });
+                  view.focus();
+                })
+                .catch(() => {});
+              return true;
+            },
+            mousedown(event, view) {
+              if (!(event.metaKey || event.ctrlKey)) return false;
+              const pos = view.posAtCoords({x: event.clientX, y: event.clientY});
+              if (pos == null) return false;
+              const line = view.state.doc.lineAt(pos);
+              const wikiLink = findWikiLinkAt(line.text, pos - line.from);
+              if (!wikiLink) return false;
+              event.preventDefault();
+              onOpenWikiLinkRef.current?.(wikiLink.target);
+              return true;
+            },
           }),
           keymap.of([
             {
@@ -134,9 +184,11 @@ const CodeMirrorEditor = forwardRef(function CodeMirrorEditor({value, onChange, 
     const view = viewRef.current;
     if (!view) return;
     view.dispatch({
-      effects: previewCompartment.current.reconfigure(livePreviewEnabled ? livePreview() : []),
+      effects: previewCompartment.current.reconfigure(
+        livePreviewEnabled ? livePreview({noteId, hasWorkspace}) : [],
+      ),
     });
-  }, [livePreviewEnabled]);
+  }, [livePreviewEnabled, noteId, hasWorkspace]);
 
   return <div className="code-editor" ref={hostRef} />;
 });

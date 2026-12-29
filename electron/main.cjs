@@ -21,7 +21,7 @@ const WINDOW_DEFAULT_HEIGHT = 960;
 const WINDOW_MIN_WIDTH = 680;
 const WINDOW_MIN_HEIGHT = 540;
 const WINDOW_BACKGROUND_COLOR = '#252420';
-const TITLE_BAR_HEIGHT = 38;
+const TITLE_BAR_HEIGHT = 30;
 const TRAFFIC_LIGHT_POSITION = {x: 16, y: 13};
 
 const NAVIGATION_EVENTS = ['will-navigate', 'will-redirect', 'will-frame-navigate'];
@@ -70,8 +70,9 @@ async function createWindow() {
     minHeight: WINDOW_MIN_HEIGHT,
     title: 'Folio',
     backgroundColor: WINDOW_BACKGROUND_COLOR,
+    autoHideMenuBar: process.platform !== 'darwin',
     // macOS keeps the traffic lights but lets the renderer draw the title bar.
-    // Other platforms use a hidden title bar with matching overlay colours.
+    // Windows/Linux use a hidden title bar with native window-control overlay.
     ...(process.platform === 'darwin'
       ? {
           titleBarStyle: 'hiddenInset',
@@ -79,6 +80,7 @@ async function createWindow() {
         }
       : {
           titleBarStyle: 'hidden',
+          icon: path.join(__dirname, '../build/icon.png'),
           titleBarOverlay: {
             color: '#1c1c23',
             symbolColor: '#e6e5ed',
@@ -167,25 +169,28 @@ if (!app.requestSingleInstanceLock()) {
         callback({requestHeaders: details.requestHeaders});
       });
 
-      Menu.setApplicationMenu(
-        Menu.buildFromTemplate([
-          {
-            label: 'Folio',
-            submenu: [
-              {role: 'about'},
-              {type: 'separator'},
-              {role: 'hide'},
-              {role: 'hideOthers'},
-              {role: 'unhide'},
-              {type: 'separator'},
-              {role: 'quit'},
-            ],
-          },
-          {role: 'editMenu'},
-          {role: 'viewMenu'},
-          {role: 'windowMenu'},
-        ]),
-      );
+      const template = [];
+      if (process.platform === 'darwin') {
+        template.push({
+          label: 'Folio',
+          submenu: [
+            {role: 'about'},
+            {type: 'separator'},
+            {role: 'hide'},
+            {role: 'hideOthers'},
+            {role: 'unhide'},
+            {type: 'separator'},
+            {role: 'quit'},
+          ],
+        });
+      } else {
+        template.push({
+          label: 'File',
+          submenu: [{role: 'quit'}],
+        });
+      }
+      template.push({role: 'editMenu'}, {role: 'viewMenu'}, {role: 'windowMenu'});
+      Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 
       await createWindow();
       app.on('activate', () => {

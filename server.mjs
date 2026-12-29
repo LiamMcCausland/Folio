@@ -33,7 +33,7 @@ async function writeStore(v){await mkdir(dir,{recursive:true});await writeFile(w
 async function readMeta(){try{const m=JSON.parse(await readFile(metaFile(current.root),'utf8'));return m&&typeof m==='object'?m:{};}catch{return{}}}
 // Note ids are workspace-relative POSIX paths, so the filesystem stays the source of truth.
 async function scan(rootDir){
- const books=[{id:'.',name:path.basename(rootDir)||'Workspace',parent:null}];const dirs=new Map([['.',rootDir]]);const notes=[];const byId=new Map();
+ const books=[{id:'.',name:path.basename(rootDir)||'Workspace',parent:null}];const dirs=new Map([['.',rootDir]]);const notes=[];const byId=new Map();const attachments=new Map();
  async function walk(abs,rel,depth){
   if(depth>6)return;let entries;try{entries=await readdir(abs,{withFileTypes:true});}catch{return;}
   entries.sort((a,b)=>a.name.localeCompare(b.name));
@@ -43,18 +43,21 @@ async function scan(rootDir){
    if(e.isDirectory()){books.push({id,name:e.name,parent:rel||'.'});dirs.set(id,path.join(abs,e.name));await walk(path.join(abs,e.name),id,depth+1);}
    else if(/\.(md|markdown)$/i.test(e.name)){
     const file=path.join(abs,e.name);let body,s;try{body=await readFile(file,'utf8');s=await stat(file);}catch{continue;}
-    const m=/^#\s+(.+)$/m.exec(body);
-    notes.push({id,title:((m?m[1]:e.name.replace(/\.(md|markdown)$/i,'')).trim())||e.name,body,notebook:rel||'.',tags:[],status:'Active',pinned:false,trashed:false,created:Math.round(s.birthtimeMs||s.mtimeMs),updated:Math.round(s.mtimeMs)});
+    const title=e.name.replace(/\.(md|markdown)$/i,'').trim()||e.name;
+    notes.push({id,title,body,notebook:rel||'.',tags:[],status:'Active',pinned:false,trashed:false,created:Math.round(s.birthtimeMs||s.mtimeMs),updated:Math.round(s.mtimeMs)});
     byId.set(id,file);
+   }else if(/\.(png|jpe?g|gif|webp|avif|svg|bmp)$/i.test(e.name)){
+    const key=e.name.toLowerCase();const existing=attachments.get(key);
+    if(!existing||id.split('/').length<existing.split('/').length)attachments.set(key,id);
    }
   }
  }
- await walk(rootDir,'',0);return{books,dirs,notes,byId};
+ await walk(rootDir,'',0);return{books,dirs,notes,byId,attachments};
 }
 async function buildLibrary(){
- const s=await scan(current.root);current.dirs=s.dirs;current.byId=s.byId;
+ const s=await scan(current.root);current.dirs=s.dirs;current.byId=s.byId;current.attachments=s.attachments;
  const meta=await readMeta();const saved=meta.notes||{};const colors=meta.notebookColors||{};
- for(const n of s.notes){const m=saved[n.id];if(!m)continue;if(typeof m.title==='string'&&m.title)n.title=m.title;if(Array.isArray(m.tags))n.tags=m.tags;if(['Active','On Hold','Completed','Dropped'].includes(m.status))n.status=m.status;if(typeof m.pinned==='boolean')n.pinned=m.pinned;if(typeof m.trashed==='boolean')n.trashed=m.trashed;}
+ for(const n of s.notes){const m=saved[n.id];if(!m)continue;const heading=((/^#\s+(.+)$/m.exec(n.body)||[])[1]||'').trim();if(typeof m.title==='string'&&m.title&&m.title!==n.title&&m.title!==heading)n.title=m.title;if(Array.isArray(m.tags))n.tags=m.tags;if(['Active','On Hold','Completed','Dropped'].includes(m.status))n.status=m.status;if(typeof m.pinned==='boolean')n.pinned=m.pinned;if(typeof m.trashed==='boolean')n.trashed=m.trashed;}
  return{version:1,notebooks:s.books.map(b=>colors[b.id]?{...b,color:colors[b.id]}:b),notes:s.notes};
 }
 async function openWorkspace(p){
@@ -79,7 +82,10 @@ async function saveWorkspace(value){
    await writeFile(abs,n.body??'','utf8');file=abs;byId.set(n.id,abs);
   }else{const old=await readFile(file,'utf8').catch(()=>null);if(old!==(n.body??''))await writeFile(file,n.body??'','utf8');}
   const rel=path.relative(current.root,file).split(path.sep).join('/');
-  meta.notes[rel]={...(meta.notes[rel]||{}),title:n.title,tags:Array.isArray(n.tags)?n.tags:[],status:n.status,pinned:!!n.pinned,trashed:!!n.trashed};
+  const entry={...(meta.notes[rel]||{}),tags:Array.isArray(n.tags)?n.tags:[],status:n.status,pinned:!!n.pinned,trashed:!!n.trashed};
+  const fileTitle=path.basename(file).replace(/\.(md|markdown)$/i,'');
+  if(n.title&&n.title!==fileTitle)entry.title=n.title;else delete entry.title;
+  meta.notes[rel]=entry;
   if(n.id!==rel)delete meta.notes[n.id];
  }
  current.byId=byId;
@@ -126,13 +132,45 @@ export const server=http.createServer(async(req,res)=>{
   await boot;await queue.catch(()=>{});
   try{const r=await openWorkspace(p);return send(200,r);}catch(e){return send(400,{error:e.message});}
  }
+ if(url.pathname==='/api/workspace/attachment'&&req.method==='POST'){
+  await boot;if(!current)return send(404,{error:'No workspace open'});
+  const type=(req.headers['content-type']||'').split(';')[0].trim().toLowerCase();
+  const extMap={'image/png':'png','image/jpeg':'jpg','image/gif':'gif','image/webp':'webp','image/avif':'avif','image/svg+xml':'svg','image/bmp':'bmp'};
+  const ext=extMap[type];if(!ext)return send(415,{error:'Only image pastes are supported'});
+  let requested=String(url.searchParams.get('name')||'').trim();
+  if(!requested){const now=new Date();const p=v=>String(v).padStart(2,'0');requested='Pasted image '+now.getFullYear()+p(now.getMonth()+1)+p(now.getDate())+p(now.getHours())+p(now.getMinutes())+p(now.getSeconds())+'.'+ext;}
+  let base=path.basename(requested.replace(/\\/g,'/')).replace(/[\\/:*?"<>|]+/g,'-').trim()||('Pasted image.'+ext);
+  if(!/\.(png|jpe?g|gif|webp|avif|svg|bmp)$/i.test(base))base+='.'+ext;
+  const picturesDir=path.join(current.root,'pictures');
+  await mkdir(picturesDir,{recursive:true});
+  const stem=path.basename(base,path.extname(base));const suffix=path.extname(base);let fileName=base;let n=2;
+  while(true){try{await stat(path.join(picturesDir,fileName));fileName=stem+' '+n+suffix;n++;}catch{break;}}
+  const chunks=[];let total=0;
+  for await(const chunk of req){total+=chunk.length;if(total>30*1024*1024)return send(413,{error:'Image exceeds 30 MB limit'});chunks.push(chunk);}
+  const buffer=Buffer.concat(chunks);if(!buffer.length)return send(400,{error:'Empty image'});
+  await writeFile(path.join(picturesDir,fileName),buffer);
+  const rel='pictures/'+fileName;current.attachments=current.attachments||new Map();current.attachments.set(fileName.toLowerCase(),rel);
+  return send(200,{ok:true,name:fileName,path:rel,markdown:'![['+fileName+']]'});
+ }
  if(url.pathname==='/api/workspace/file'&&req.method==='GET'){
   await boot;if(!current)return send(404,{error:'No workspace open'});
-  const rel=url.searchParams.get('path')||'';if(!rel)return send(400,{error:'Missing path'});
-  const abs=path.resolve(current.root,rel);
+  const name=url.searchParams.get('name');const rel=url.searchParams.get('path')||'';
+  let abs;
+  if(name){
+   const cleaned=name.replace(/\\/g,'/').trim();
+   if(cleaned.includes('/')){
+    const direct=path.resolve(current.root,cleaned);
+    if(direct===current.root||!direct.startsWith(current.root+path.sep))return send(403,{error:'Forbidden'});
+    try{await stat(direct);abs=direct;}catch{}
+   }
+   if(!abs){const mapped=current.attachments?.get(cleaned.split('/').pop().toLowerCase());if(!mapped)return send(404,{error:'Image not found'});abs=path.resolve(current.root,mapped);}
+  }else{
+   if(!rel)return send(400,{error:'Missing path'});
+   abs=path.resolve(current.root,rel);
+  }
   if(abs!==current.root&&!abs.startsWith(current.root+path.sep))return send(403,{error:'Forbidden'});
   const type=mime[path.extname(abs).toLowerCase()]||'';if(!type.startsWith('image/'))return send(415,{error:'Not an image'});
-  try{const data=await readFile(abs);res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(data);}catch{return send(404,{error:'Image not found'});}
+  try{const data=await readFile(abs);res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(data);return;}catch{return send(404,{error:'Image not found'});}
  }
  if(url.pathname==='/api/library'){
   await boot;

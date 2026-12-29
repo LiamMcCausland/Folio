@@ -10,7 +10,15 @@
     "test": "node --test test/*.test.mjs",
     "test:e2e": "playwright test",
     "desktop": "npm run build && electron .",
-    "build:mac": "npm run build && electron-builder --mac --arm64 --dir"
+    "build:mac": "npm run build && electron-builder --mac --arm64 --dir",
+    "build:linux": "npm run build && electron-builder --linux",
+    "build:linux:dir": "npm run build && electron-builder --linux dir",
+    "build:linux:x64": "npm run build && electron-builder --linux --x64",
+    "build:linux:arm64": "npm run build && electron-builder --linux --arm64",
+    "build:win": "npm run build && electron-builder --win",
+    "build:win:dir": "npm run build && electron-builder --win dir",
+    "build:win:x64": "npm run build && electron-builder --win --x64",
+    "build:win:arm64": "npm run build && electron-builder --win --arm64"
   },
   "dependencies": {
     "@codemirror/language-data": "^6.5.2",
@@ -53,6 +61,7 @@
       "electron/**/*",
       "server.mjs",
       "dist/**/*",
+      "build/icon.png",
       "package.json"
     ],
     "mac": {
@@ -62,6 +71,24 @@
         "dir"
       ]
     },
-    "icon": "build/icon.png"
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        "nsis",
+        "zip"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "Office",
+      "target": [
+        "AppImage",
+        "tar.gz"
+      ]
+    }
   }
 }

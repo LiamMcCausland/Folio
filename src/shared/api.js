@@ -88,6 +88,47 @@ export const closeWorkspace = () => requestJson(API.workspaceClose, {method: 'PO
  */
 export const pickFolderViaApi = () => requestJson(API.workspacePick, {method: 'POST'});
 
+const IMAGE_EXTENSIONS = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'image/avif': 'avif',
+  'image/svg+xml': 'svg',
+  'image/bmp': 'bmp',
+};
+
+function pastedImageName(file) {
+  const now = new Date();
+  const pad = (value) => String(value).padStart(2, '0');
+  const stamp =
+    now.getFullYear() +
+    pad(now.getMonth() + 1) +
+    pad(now.getDate()) +
+    pad(now.getHours()) +
+    pad(now.getMinutes()) +
+    pad(now.getSeconds());
+  const extension = IMAGE_EXTENSIONS[file.type] || 'png';
+  return 'Pasted image ' + stamp + '.' + extension;
+}
+
+/**
+ * Saves a pasted image into <workspace>/pictures and returns its embed markdown.
+ * @param {File|Blob} file
+ */
+export async function uploadWorkspaceImage(file) {
+  const type = file.type && IMAGE_EXTENSIONS[file.type] ? file.type : 'image/png';
+  const name = pastedImageName({type});
+  const response = await fetch(API.workspaceAttachment + '?name=' + encodeURIComponent(name), {
+    method: 'POST',
+    headers: {'Content-Type': type},
+    body: file,
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) throw new ApiError(payload?.error || 'Could not save image', response.status);
+  return payload;
+}
+
 /**
  * Reads app-level UI state (vim toggle, editor mode, open note, panel sizes).
  * Stored server-side because localStorage is scoped to the random localhost port

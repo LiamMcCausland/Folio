@@ -12,7 +12,9 @@ import remarkMath from 'remark-math';
 import rehypeHighlight from 'rehype-highlight';
 import rehypeKatex from 'rehype-katex';
 import Mermaid from './Mermaid.jsx';
-import {resolveImageSource} from '../../shared/ui.js';
+import remarkWikiLinks from './wikiLinkRemark.js';
+import {resolveImageSource, resolveWikiEmbedSource} from '../../shared/ui.js';
+import {parseFrontmatter} from '../../shared/frontmatter.js';
 
 const isMermaidBlock = (className) => /language-mermaid/.test(className || '');
 
@@ -21,22 +23,49 @@ const isMermaidBlock = (className) => /language-mermaid/.test(className || '');
  *   body: string,
  *   noteId: string,
  *   hasWorkspace: boolean,
- *   theme: string
+ *   theme: string,
+ *   resolveWikiTarget?: (target: string) => any,
+ *   onOpenWikiLink?: (target: string) => void
  * }} props
  */
-export default function MarkdownPreview({body, noteId, hasWorkspace, theme}) {
+export default function MarkdownPreview({body, noteId, hasWorkspace, theme, resolveWikiTarget, onOpenWikiLink}) {
   const components = {
-    a: ({children, ...linkProps}) => (
-      <a {...linkProps} target="_blank" rel="noreferrer">
-        {children}
-      </a>
-    ),
-    img: ({alt, src}) => {
-      const resolved = resolveImageSource(src, noteId, hasWorkspace);
+    a: ({children, href, ...linkProps}) => {
+      if (href && href.startsWith('#wiki/')) {
+        const target = decodeURIComponent(href.slice('#wiki/'.length));
+        const exists = resolveWikiTarget ? Boolean(resolveWikiTarget(target)) : true;
+        return (
+          <a
+            href={href}
+            className={exists ? 'wiki-link' : 'wiki-link unresolved'}
+            title={exists ? target : 'Create “' + target + '”'}
+            onClick={(event) => {
+              event.preventDefault();
+              onOpenWikiLink?.(target);
+            }}
+          >
+            {children}
+          </a>
+        );
+      }
+      return (
+        <a {...linkProps} href={href} target="_blank" rel="noreferrer">
+          {children}
+        </a>
+      );
+    },
+    img: ({alt, src, title}) => {
+      let resolved;
+      if (src && src.startsWith('#wiki-embed/')) {
+        const filename = decodeURIComponent(src.slice('#wiki-embed/'.length));
+        resolved = hasWorkspace ? resolveWikiEmbedSource(filename) : '';
+      } else {
+        resolved = resolveImageSource(src, noteId, hasWorkspace);
+      }
       if (!resolved) {
         return <span className="image-placeholder">[Image{alt ? ': ' + alt : ''}]</span>;
       }
-      return <img src={resolved} alt={alt || ''} loading="lazy" />;
+      return <img src={resolved} alt={alt || ''} title={title || ''} loading="lazy" />;
     },
     code: ({className, children, ...codeProps}) => {
       if (isMermaidBlock(className)) {
@@ -59,14 +88,15 @@ export default function MarkdownPreview({body, noteId, hasWorkspace, theme}) {
     },
   };
 
+  const previewBody = parseFrontmatter(body).content;
   return (
     <article className="markdown">
       <Markdown
-        remarkPlugins={[remarkGfm, remarkMath]}
+        remarkPlugins={[remarkGfm, remarkMath, remarkWikiLinks]}
         rehypePlugins={[rehypeHighlight, rehypeKatex]}
         components={components}
       >
-        {body || '*Your preview will appear here.*'}
+        {previewBody || '*Your preview will appear here.*'}
       </Markdown>
     </article>
   );

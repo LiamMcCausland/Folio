@@ -11,6 +11,9 @@ import {Decoration, EditorView, ViewPlugin, WidgetType} from '@codemirror/view';
 import {StateField} from '@codemirror/state';
 import {syntaxTree} from '@codemirror/language';
 import katex from 'katex';
+import {resolveWikiEmbedSource} from '../../shared/ui.js';
+
+const IMAGE_EMBED_EXT_RE = /\.(png|jpe?g|gif|webp|avif|svg|bmp)$/i;
 
 // Markers that only exist to describe structure; hide them while not editing.
 const HIDDEN_MARKS = new Set([
@@ -25,6 +28,38 @@ const HIDDEN_MARKS = new Set([
 ]);
 
 const hidden = Decoration.replace({});
+
+/** Renders ![[image.png]] embeds inline in live preview. */
+class WikiImageWidget extends WidgetType {
+  constructor(filename, alt, src) {
+    super();
+    this.filename = filename;
+    this.alt = alt;
+    this.src = src;
+  }
+
+  eq(other) {
+    return other.filename === this.filename && other.alt === this.alt && other.src === this.src;
+  }
+
+  toDOM() {
+    const wrap = document.createElement('span');
+    wrap.className = 'cm-live-image';
+    if (!this.src) {
+      wrap.textContent = this.alt;
+      return wrap;
+    }
+    const img = document.createElement('img');
+    img.src = this.src;
+    img.alt = this.alt;
+    img.loading = 'lazy';
+    img.onerror = () => {
+      wrap.textContent = '[Image: ' + this.alt + ']';
+    };
+    wrap.appendChild(img);
+    return wrap;
+  }
+}
 
 /** Renders inline or display math with KaTeX inside the editor. */
 class MathWidget extends WidgetType {
@@ -137,10 +172,11 @@ const mathField = StateField.define({
 });
 
 /** Builds styling decorations for the visible ranges only. */
-function buildDecorations(view) {
+function buildDecorations(view, options = {}) {
   const {state} = view;
   const decorations = [];
   const codeLines = new Set();
+  const codeSpans = [];
   const activeLines = selectedLineNumbers(state);
 
   for (const {from, to} of view.visibleRanges) {
@@ -155,6 +191,10 @@ function buildDecorations(view) {
           decorations.push(
             Decoration.line({class: 'cm-live-title' + level}).range(state.doc.lineAt(node.from).from),
           );
+        }
+
+        if (name === 'FencedCode' || name === 'CodeBlock' || name === 'InlineCode') {
+          codeSpans.push({from: node.from, to: node.to});
         }
 
         if (name === 'FencedCode') {
@@ -199,6 +239,38 @@ function buildDecorations(view) {
     });
   }
 
+  const embedRanges = [];
+  for (const {from, to} of view.visibleRanges) {
+    const text = state.doc.sliceString(from, to);
+    for (const match of text.matchAll(/!\[\[([^\[\]\n]+)\]\]/g)) {
+      const matchFrom = from + (match.index || 0);
+      const matchTo = matchFrom + match[0].length;
+      if (overlaps(codeSpans, matchFrom, matchTo)) continue;
+      if (activeLines.has(state.doc.lineAt(matchFrom).number)) continue;
+      const [rawTarget, ...aliasParts] = match[1].split('|');
+      const target = rawTarget.split('#')[0].trim();
+      if (!target || !IMAGE_EMBED_EXT_RE.test(target)) continue;
+      const alias = aliasParts.join('|').trim() || target;
+      const src = options.hasWorkspace ? resolveWikiEmbedSource(target) : '';
+      embedRanges.push({from: matchFrom, to: matchTo});
+      decorations.push(
+        Decoration.replace({
+          widget: new WikiImageWidget(target, alias, src),
+        }).range(matchFrom, matchTo),
+      );
+    }
+    for (const match of text.matchAll(/\[\[([^\[\]\n]+)\]\]/g)) {
+      const localIndex = match.index || 0;
+      if (localIndex > 0 && text[localIndex - 1] === '!') continue;
+      const matchFrom = from + localIndex;
+      const matchTo = matchFrom + match[0].length;
+      if (overlaps(embedRanges, matchFrom, matchTo)) continue;
+      if (overlaps(codeSpans, matchFrom, matchTo)) continue;
+      if (activeLines.has(state.doc.lineAt(matchFrom).number)) continue;
+      decorations.push(Decoration.mark({class: 'cm-live-wikilink'}).range(matchFrom, matchTo));
+    }
+  }
+
   for (const lineNumber of codeLines) {
     decorations.push(
       Decoration.line({class: 'cm-live-codeblock'}).range(state.doc.line(lineNumber).from),
@@ -209,22 +281,24 @@ function buildDecorations(view) {
   return Decoration.set(decorations, true);
 }
 
-const livePreviewPlugin = ViewPlugin.fromClass(
-  class {
-    constructor(view) {
-      this.decorations = buildDecorations(view);
-    }
-
-    update(update) {
-      if (update.docChanged || update.selectionSet || update.viewportChanged) {
-        this.decorations = buildDecorations(update.view);
+function createLivePreviewPlugin(options) {
+  return ViewPlugin.fromClass(
+    class {
+      constructor(view) {
+        this.decorations = buildDecorations(view, options);
       }
-    }
-  },
-  {decorations: (value) => value.decorations},
-);
+
+      update(update) {
+        if (update.docChanged || update.selectionSet || update.viewportChanged) {
+          this.decorations = buildDecorations(update.view, options);
+        }
+      }
+    },
+    {decorations: (value) => value.decorations},
+  );
+}
 
 /** Returns the extension bundle for live-preview mode. */
-export function livePreview() {
-  return [livePreviewPlugin, mathField, EditorView.lineWrapping];
+export function livePreview(options = {}) {
+  return [createLivePreviewPlugin(options), mathField, EditorView.lineWrapping];
 }

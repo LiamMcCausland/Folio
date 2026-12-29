@@ -13,6 +13,7 @@ export const API = {
   workspaceClose: '/api/workspace/close',
   workspacePick: '/api/workspace/pick',
   workspaceFile: '/api/workspace/file',
+  workspaceAttachment: '/api/workspace/attachment',
   uiState: '/api/ui-state',
 };
 

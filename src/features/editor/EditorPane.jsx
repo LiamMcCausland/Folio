@@ -6,10 +6,11 @@
  * a small set of callbacks. The formatting toolbar uses the editor's imperative
  * handle so selection handling stays inside CodeMirror.
  */
-import React from 'react';
+import React, {useState} from 'react';
 import {
   BookOpen,
   Bold,
+  ChevronDown,
   ChevronRight,
   Code2,
   Columns2,
@@ -20,6 +21,7 @@ import {
   Folder,
   Italic,
   Link,
+  Link2,
   List,
   ListChecks,
   MoreHorizontal,
@@ -36,6 +38,8 @@ import {
 import IconButton from '../../components/IconButton.jsx';
 import CodeMirrorEditor from './CodeMirrorEditor.jsx';
 import MarkdownPreview from './MarkdownPreview.jsx';
+import PropertiesPanel from './PropertiesPanel.jsx';
+import {parseFrontmatter, updateFrontmatter} from '../../shared/frontmatter.js';
 import {STATUSES, STATUS_COLORS} from '../../shared/ui.js';
 import {STATUS_ICONS} from '../../shared/icons.js';
 
@@ -73,7 +77,12 @@ const FORMAT_ACTIONS = [
  *   onToggleTrash: () => void,
  *   onOpenTagEditor: () => void,
  *   formatSelection: (before: string, after: string) => void,
- *   onNewNote: () => void
+ *   onNewNote: () => void,
+ *   backlinks?: Array<{sourceId: string, sourceTitle: string, snippet: string}>,
+ *   resolveWikiTarget?: (target: string) => any,
+ *   onOpenWikiLink?: (target: string) => void,
+ *   onOpenBacklink?: (noteId: string) => void,
+ *   onPasteImage?: (file: File) => Promise<string>
  * }} props
  */
 export default function EditorPane({
@@ -99,7 +108,13 @@ export default function EditorPane({
   onOpenTagEditor,
   formatSelection,
   onNewNote,
+  backlinks = [],
+  resolveWikiTarget,
+  onOpenWikiLink,
+  onOpenBacklink,
+  onPasteImage,
 }) {
+  const [showBacklinks, setShowBacklinks] = useState(true);
   if (!note) {
     return (
       <main className="editor-panel">
@@ -120,6 +135,7 @@ export default function EditorPane({
   }
 
   const notebookName = notebooks.find((notebook) => notebook.id === note.notebook)?.name;
+  const noteFrontmatter = parseFrontmatter(note.body);
   const StatusIcon = STATUS_ICONS[STATUSES.indexOf(note.status)];
   const wordCount = note.body.trim() ? note.body.trim().split(/\s+/).length : 0;
 
@@ -158,7 +174,7 @@ export default function EditorPane({
               </button>
               <button onClick={onNewFromTemplate}>
                 <FileText size={15} />
-                New from daily template
+                Open daily note
               </button>
               <button onClick={onExportMarkdown}>
                 <Download size={15} />
@@ -229,6 +245,11 @@ export default function EditorPane({
         </div>
       </div>
 
+      <PropertiesPanel
+        properties={noteFrontmatter.properties}
+        onChange={(nextProperties) => onPatch({body: updateFrontmatter(note.body, nextProperties)})}
+      />
+
       {/* --- Formatting toolbar --- */}
       <div className="format-bar">
         <div>
@@ -256,6 +277,10 @@ export default function EditorPane({
               value={note.body}
               vimEnabled={vimEnabled}
               livePreviewEnabled={mode === 'live'}
+              noteId={note.id}
+              hasWorkspace={hasWorkspace}
+              onOpenWikiLink={onOpenWikiLink}
+              onPasteImage={onPasteImage}
               onChange={(body) => onPatch({body})}
             />
           </div>
@@ -263,14 +288,51 @@ export default function EditorPane({
         {(mode === 'split' || mode === 'preview') && (
           <div className="preview-pane">
             <div className="pane-label">PREVIEW</div>
-            <MarkdownPreview body={note.body} noteId={note.id} hasWorkspace={hasWorkspace} theme={theme} />
+            <MarkdownPreview
+              body={note.body}
+              noteId={note.id}
+              hasWorkspace={hasWorkspace}
+              theme={theme}
+              resolveWikiTarget={resolveWikiTarget}
+              onOpenWikiLink={onOpenWikiLink}
+            />
           </div>
         )}
       </div>
 
+      {backlinks.length > 0 && (
+        <section className="backlinks-panel">
+          <button
+            type="button"
+            className="backlinks-header"
+            aria-expanded={showBacklinks}
+            onClick={() => setShowBacklinks((visible) => !visible)}
+          >
+            {showBacklinks ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+            <Link2 size={13} />
+            Backlinks
+            <small>{backlinks.length}</small>
+          </button>
+          {showBacklinks && (
+            <div className="backlinks-list">
+              {backlinks.map((entry, index) => (
+                <button
+                  type="button"
+                  key={entry.sourceId + '-' + index}
+                  className="backlink-item"
+                  onClick={() => onOpenBacklink?.(entry.sourceId)}
+                >
+                  <strong>{entry.sourceTitle}</strong>
+                  <span>{entry.snippet}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
       <footer className="editor-footer">
         <span className={saveStatus === 'Not saved' ? 'danger' : ''}>
-          <span className="local-dot" />
           {saveStatus}
         </span>
         <span>

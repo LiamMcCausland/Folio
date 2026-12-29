@@ -101,6 +101,11 @@ export function downloadFile(name, text, type) {
  * @param {boolean} hasWorkspace
  * @returns {string} URL or an empty string when it cannot be resolved
  */
+export function resolveWikiEmbedSource(filename) {
+  if (!filename) return '';
+  return API.workspaceFile + '?name=' + encodeURIComponent(filename);
+}
+
 export function resolveImageSource(source, noteId, hasWorkspace) {
   if (!source) return '';
   if (/^(https?:)?\/\//i.test(source) || /^(data|blob):/i.test(source)) return source;

@@ -116,7 +116,7 @@ export default function NoteListPanel({
       </div>
 
       <footer className="list-footer">
-        <span className="local-dot" /> Local workspace <span>Private by design</span>
+        Local workspace <span>Private by design</span>
       </footer>
 
       <PanelResizeHandle label="Resize note list" width={width} minWidth={minWidth} maxWidth={maxWidth} onResize={onResize} />

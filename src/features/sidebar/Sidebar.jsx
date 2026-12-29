@@ -7,7 +7,10 @@
  */
 import React from 'react';
 import {
+  AlertTriangle,
   BookOpen,
+  CalendarClock,
+  CalendarDays,
   ChevronDown,
   ChevronRight,
   ChevronsDownUp,
@@ -17,6 +20,8 @@ import {
   FolderOpen,
   FolderPlus,
   HardDrive,
+  LayoutGrid,
+  ListChecks,
   PanelLeft,
   Pin,
   Plus,
@@ -48,12 +53,16 @@ function NavItem({icon: Icon, label, filter, currentFilter, count, statusColor, 
 }
 
 /** Recursive notebook row with expand/collapse control. */
-function NotebookBranch({notebook, depth, notebooks, activeNotes, collapsed, currentFilter, notebookColor, onToggleCollapse, onChoose}) {
+function NotebookBranch({notebook, depth, notebooks, activeNotes, collapsed, currentFilter, selectedId, notebookColor, onToggleCollapse, onChoose, onOpenNote}) {
   const children = notebooks.filter((candidate) => candidate.parent === notebook.id);
-  const directNoteCount = activeNotes.filter((note) => note.notebook === notebook.id).length;
+  const directNotes = activeNotes
+    .filter((note) => note.notebook === notebook.id)
+    .sort((left, right) => (left.title || '').localeCompare(right.title || ''));
+  const directNoteCount = directNotes.length;
   const isActive = currentFilter.kind === 'notebook' && currentFilter.id === notebook.id;
+  const hasChildren = children.length > 0 || directNotes.length > 0;
   // Directories share a folder icon; files keep their page/book icon elsewhere.
-  const FolderIcon = children.length && !collapsed[notebook.id] ? FolderOpen : Folder;
+  const FolderIcon = hasChildren && !collapsed[notebook.id] ? FolderOpen : Folder;
 
   return (
     <React.Fragment key={notebook.id}>
@@ -63,7 +72,7 @@ function NotebookBranch({notebook, depth, notebooks, activeNotes, collapsed, cur
           aria-label={'Toggle ' + notebook.name}
           onClick={() => onToggleCollapse(notebook.id)}
         >
-          {children.length ? (
+          {hasChildren ? (
             collapsed[notebook.id] ? <ChevronRight size={12} /> : <ChevronDown size={12} />
           ) : (
             <span />
@@ -75,21 +84,43 @@ function NotebookBranch({notebook, depth, notebooks, activeNotes, collapsed, cur
           <small>{directNoteCount || ''}</small>
         </button>
       </div>
-      {!collapsed[notebook.id] &&
-        children.map((child) => (
-          <NotebookBranch
-            key={child.id}
-            notebook={child}
-            depth={depth + 1}
-            notebooks={notebooks}
-            activeNotes={activeNotes}
-            collapsed={collapsed}
-            currentFilter={currentFilter}
-            notebookColor={notebookColor}
-            onToggleCollapse={onToggleCollapse}
-            onChoose={onChoose}
-          />
-        ))}
+      {!collapsed[notebook.id] && (
+        <>
+          {children.map((child) => (
+            <NotebookBranch
+              key={child.id}
+              notebook={child}
+              depth={depth + 1}
+              notebooks={notebooks}
+              activeNotes={activeNotes}
+              collapsed={collapsed}
+              currentFilter={currentFilter}
+              selectedId={selectedId}
+              notebookColor={notebookColor}
+              onToggleCollapse={onToggleCollapse}
+              onChoose={onChoose}
+              onOpenNote={onOpenNote}
+            />
+          ))}
+          {directNotes.map((note) => (
+            <div
+              key={note.id}
+              className={selectedId === note.id ? 'book-row note-row active' : 'book-row note-row'}
+              style={{paddingLeft: 12 + (depth + 1) * 14}}
+            >
+              <span className="chevron" />
+              <button
+                className="book-select"
+                title={note.title}
+                onClick={() => onOpenNote(note)}
+              >
+                <FileText size={15} />
+                <span>{note.title || 'Untitled note'}</span>
+              </button>
+            </div>
+          ))}
+        </>
+      )}
     </React.Fragment>
   );
 }
@@ -114,6 +145,7 @@ function NotebookBranch({notebook, depth, notebooks, activeNotes, collapsed, cur
  *   onExpandAllNotebooks: () => void,
  *   onQuickSearch: () => void,
  *   onToggleWorkspaceMenu: () => void,
+ *   onOpenDailyNote: () => void,
  *   onOpenFolder: () => void,
  *   onSwitchWorkspace: (path: string) => void,
  *   onSwitchLocal: () => void,
@@ -121,7 +153,8 @@ function NotebookBranch({notebook, depth, notebooks, activeNotes, collapsed, cur
  *   width: number,
  *   minWidth: number,
  *   maxWidth: number,
- *   onResize: (width: number) => void
+ *   onResize: (width: number) => void,
+ *   taskCounts?: {today: number, overdue: number, upcoming: number, open: number}
  * }} props
  */
 export default function Sidebar({
@@ -130,6 +163,7 @@ export default function Sidebar({
   notebooks,
   filter,
   collapsed,
+  selectedId,
   tagColor,
   notebookColor,
   workspace,
@@ -138,11 +172,13 @@ export default function Sidebar({
   onShowSidebar,
   onChooseFilter,
   onToggleNotebookCollapse,
+  onOpenNote,
   onNewNotebook,
   onCollapseAllNotebooks,
   onExpandAllNotebooks,
   onQuickSearch,
   onToggleWorkspaceMenu,
+  onOpenDailyNote,
   onOpenFolder,
   onSwitchWorkspace,
   onSwitchLocal,
@@ -151,10 +187,12 @@ export default function Sidebar({
   minWidth,
   maxWidth,
   onResize,
+  taskCounts = {},
 }) {
   const tags = [...new Set(activeNotes.flatMap((note) => note.tags))].sort();
   const pinnedCount = activeNotes.filter((note) => note.pinned).length;
   const topLevelNotebooks = notebooks.filter((notebook) => !notebook.parent);
+  const workspaceInitial = ((workspace?.name || 'Local').trim().charAt(0) || 'L').toUpperCase();
 
   return (
     <aside className="sidebar">
@@ -181,6 +219,12 @@ export default function Sidebar({
         <nav>
           <NavItem icon={FileText} label="All notes" filter={{kind: 'all'}} currentFilter={filter} count={activeNotes.length} onChoose={onChooseFilter} />
           <NavItem icon={Pin} label="Pinned notes" filter={{kind: 'pinned'}} currentFilter={filter} count={pinnedCount} onChoose={onChooseFilter} />
+          <NavItem icon={LayoutGrid} label="Board" filter={{kind: 'board'}} currentFilter={filter} onChoose={onChooseFilter} />
+          <button className="nav-item" onClick={onOpenDailyNote}>
+            <CalendarDays size={17} />
+            <span>Daily note</span>
+            <small>⌘⇧D</small>
+          </button>
         </nav>
 
         <div className="section-title">
@@ -201,11 +245,19 @@ export default function Sidebar({
             activeNotes={activeNotes}
             collapsed={collapsed}
             currentFilter={filter}
+            selectedId={selectedId}
             notebookColor={notebookColor}
             onToggleCollapse={onToggleNotebookCollapse}
             onChoose={onChooseFilter}
+            onOpenNote={onOpenNote}
           />
         ))}
+
+        <div className="section-title">TASKS</div>
+        <NavItem icon={CalendarDays} label="Today" filter={{kind: 'tasks', id: 'today'}} currentFilter={filter} count={taskCounts.today || ''} onChoose={onChooseFilter} />
+        <NavItem icon={AlertTriangle} label="Overdue" filter={{kind: 'tasks', id: 'overdue'}} currentFilter={filter} count={taskCounts.overdue || ''} statusColor={STATUS_COLORS[3]} onChoose={onChooseFilter} />
+        <NavItem icon={CalendarClock} label="Upcoming" filter={{kind: 'tasks', id: 'upcoming'}} currentFilter={filter} count={taskCounts.upcoming || ''} onChoose={onChooseFilter} />
+        <NavItem icon={ListChecks} label="All open tasks" filter={{kind: 'tasks', id: 'open'}} currentFilter={filter} count={taskCounts.open || ''} onChoose={onChooseFilter} />
 
         <div className="section-title">STATUS</div>
         {STATUSES.map((status, index) => (
@@ -244,7 +296,7 @@ export default function Sidebar({
       </div>
 
       <footer className="sidebar-footer">
-        <div className="avatar">Y</div>
+        <div className="avatar">{workspaceInitial}</div>
 
         <button className="workspace-button" aria-label="Switch workspace" onClick={onToggleWorkspaceMenu}>
           <strong>{workspace ? workspace.name : 'Local workspace'}</strong>
