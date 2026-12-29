@@ -4,10 +4,12 @@
  */
 import React from 'react';
 import {Folder, Pin} from 'lucide-react';
+import {splitFrontmatter} from '../../shared/frontmatter.js';
 
 /** Strip Markdown punctuation and show a short preview of the body. */
 function previewText(body) {
-  const plainText = body.replace(/[#*\u0000>_]/g, '');
+  const content = splitFrontmatter(body).content;
+  const plainText = content.replace(/[#*\u0000>_]/g, '').replace(/\s+/g, ' ').trim();
   return plainText.slice(0, 120) || 'A blank page. A new possibility.';
 }
 
