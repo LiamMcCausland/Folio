@@ -54,10 +54,10 @@ export function seedPositions(nodes, width, height) {
 
 /** One force-directed step: repulsion, link springs, gravity and damping. */
 export function stepForces(nodes, edges, positions, width, height, alpha = 1) {
-  const repulsion = 26000 * alpha;
-  const spring = 0.018;
+  const repulsion = 16000 * alpha;
+  const spring = 0.012;
   const springLength = Math.min(220, Math.max(90, Math.min(width, height) / 5));
-  const gravity = 0.0012;
+  const gravity = 0.0008;
 
   for (let i = 0; i < nodes.length; i++) {
     const a = positions.get(nodes[i].id);
@@ -106,8 +106,14 @@ export function stepForces(nodes, edges, positions, width, height, alpha = 1) {
     if (!position) continue;
     position.vx += (width / 2 - position.x) * gravity;
     position.vy += (height / 2 - position.y) * gravity;
-    position.vx *= 0.85;
-    position.vy *= 0.85;
+    position.vx *= 0.72;
+    position.vy *= 0.72;
+    const speed = Math.hypot(position.vx, position.vy);
+    const maxStep = 2.2;
+    if (speed > maxStep) {
+      position.vx *= maxStep / speed;
+      position.vy *= maxStep / speed;
+    }
     position.x = Math.max(padding, Math.min(width - padding, position.x + position.vx));
     position.y = Math.max(padding, Math.min(height - padding - 24, position.y + position.vy));
   }

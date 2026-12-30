@@ -55,17 +55,15 @@ export default function GraphPanel({
     positionsRef.current = seedPositions(visibleNodes, size.width, size.height);
     let cancelled = false;
     let animationFrame = 0;
-    let alpha = 1;
+    let alpha = 0.8;
     let ticks = 0;
     const tick = () => {
       if (cancelled || !positionsRef.current) return;
-      for (let i = 0; i < 2; i += 1) {
-        stepForces(visibleNodes, visibleEdges, positionsRef.current, size.width, size.height, alpha);
-      }
-      alpha *= 0.975;
+      stepForces(visibleNodes, visibleEdges, positionsRef.current, size.width, size.height, alpha);
+      alpha *= 0.965;
       ticks += 1;
       setFrame((value) => value + 1);
-      if (alpha > 0.02 && ticks < 260) animationFrame = requestAnimationFrame(tick);
+      if (alpha > 0.02 && ticks < 220) animationFrame = requestAnimationFrame(tick);
     };
     animationFrame = requestAnimationFrame(tick);
     return () => {
