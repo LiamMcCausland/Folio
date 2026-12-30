@@ -62,6 +62,18 @@ test('rename rejects path separators and existing targets', async () => {
   assert.equal((await post('/api/workspace/rename', {path: 'Keep.md', name: 'Renamed'})).status, 409);
 });
 
+test('move note moves the file into another folder', async () => {
+  await mkdir(path.join(workspaceDir, 'Target'), {recursive: true});
+  await fetch(url + '/api/library');
+  const res = await post('/api/workspace/move', {path: 'Keep.md', notebook: 'Target'});
+  assert.equal(res.status, 200);
+  const payload = await res.json();
+  assert.equal(payload.path, 'Target/Keep.md');
+  assert.ok((await readdir(workspaceDir)).includes('Target'));
+  assert.ok((await readdir(path.join(workspaceDir, 'Target'))).includes('Keep.md'));
+  assert.ok(payload.library.notes.some((note) => note.id === 'Target/Keep.md'));
+});
+
 test('delete removes a file and folder contents from disk', async () => {
   const deleteFile = await post('/api/workspace/delete', {path: 'Renamed.md'});
   assert.equal(deleteFile.status, 200);

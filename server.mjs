@@ -163,6 +163,34 @@ export const server=http.createServer(async(req,res)=>{
   const library=await buildLibrary();
   return send(200,{ok:true,from:oldRel,path:newRel,isDir,library});
  }
+ if(url.pathname==='/api/workspace/move'&&req.method==='POST'){
+  if(!req.headers['content-type']?.startsWith('application/json'))return send(415,{error:'JSON required'});
+  let body='';for await(const chunk of req){body+=chunk;if(Buffer.byteLength(body)>1e6)return send(413,{error:'Request too large'});}
+  let payload;try{payload=JSON.parse(body);}catch{return send(400,{error:'Invalid request'});}
+  await boot;await queue.catch(()=>{});if(!current)return send(404,{error:'No workspace open'});
+  const rel=String(payload.path||'').trim();const targetNotebook=String(payload.notebook||'.').trim()||'.';
+  if(!rel)return send(400,{error:'Path is required'});
+  const src=path.resolve(current.root,rel);
+  if(src===current.root||!src.startsWith(current.root+path.sep))return send(403,{error:'Forbidden'});
+  let st;try{st=await stat(src);}catch{return send(404,{error:'Not found'});}
+  if(!st.isFile())return send(400,{error:'Only notes can be moved'});
+  const targetDir=targetNotebook==='.'?current.root:path.resolve(current.root,targetNotebook);
+  if(targetDir!==current.root&&!targetDir.startsWith(current.root+path.sep))return send(403,{error:'Forbidden'});
+  let dirStat;try{dirStat=await stat(targetDir);}catch{return send(404,{error:'Target folder not found'});}
+  if(!dirStat.isDirectory())return send(400,{error:'Target is not a folder'});
+  const dest=path.join(targetDir,path.basename(src));
+  if(dest.toLowerCase()!==src.toLowerCase()){try{await stat(dest);return send(409,{error:'A note with that name already exists in the target folder'});}catch{}}
+  if(dest!==src)await rename(src,dest);
+  const oldRel=rel.split('\\').join('/');const newRel=path.relative(current.root,dest).split(path.sep).join('/');
+  const meta=await readMeta();
+  if(meta.notes&&oldRel!==newRel){const next={};for(const [k,v] of Object.entries(meta.notes)){if(k===oldRel)next[newRel]=v;else next[k]=v;}meta.notes=next;}
+  await mkdir(path.dirname(metaFile(current.root)),{recursive:true});
+  await writeFile(metaFile(current.root)+'.tmp',JSON.stringify(meta,null,2),{mode:0o600});
+  await rename(metaFile(current.root)+'.tmp',metaFile(current.root));
+  revision=randomUUID();
+  const library=await buildLibrary();
+  return send(200,{ok:true,from:oldRel,path:newRel,library});
+ }
  if(url.pathname==='/api/workspace/delete'&&req.method==='POST'){
   if(!req.headers['content-type']?.startsWith('application/json'))return send(415,{error:'JSON required'});
   let body='';for await(const chunk of req){body+=chunk;if(Buffer.byteLength(body)>1e6)return send(413,{error:'Request too large'});}

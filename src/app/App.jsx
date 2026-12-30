@@ -31,7 +31,7 @@ import {
   setTaskCompletedInBody,
   setTaskDueInBody,
 } from './../shared/tasks.js';
-import {openWorkspace, pickFolderViaApi, fetchWorkspaces, closeWorkspace, fetchLibrary, fetchUiState, saveUiState, uploadWorkspaceImage, renameWorkspacePath, deleteWorkspacePath} from './../shared/api.js';
+import {openWorkspace, pickFolderViaApi, fetchWorkspaces, closeWorkspace, fetchLibrary, fetchUiState, saveUiState, uploadWorkspaceImage, renameWorkspacePath, deleteWorkspacePath, moveWorkspaceNote} from './../shared/api.js';
 
 const NARROW_WINDOW_MAX_WIDTH = 850;
 const MIN_EDITOR_WIDTH = 360;
@@ -583,6 +583,33 @@ export default function App() {
   }
 
   // --- File and folder operations (sidebar context menu) ---
+  async function changeNoteNotebook(noteToMove, notebookId) {
+    if (!noteToMove || noteToMove.notebook === notebookId) return;
+    if (workspace && /\.(md|markdown)$/i.test(noteToMove.id)) {
+      try {
+        await flush();
+        const {data, revision} = await moveWorkspaceNote(noteToMove.id, notebookId);
+        replaceLibrary(data.library, revision);
+        if (selectedId === noteToMove.id) {
+          setFilter({kind: 'notebook', id: notebookId});
+          setSelectedId(data.path);
+        }
+      } catch (moveError) {
+        setError(moveError.message || 'Could not move note');
+      }
+      return;
+    }
+    change((current) => ({
+      ...current,
+      notes: current.notes.map((candidate) =>
+        candidate.id === noteToMove.id ? {...candidate, notebook: notebookId, updated: stamp()} : candidate,
+      ),
+    }));
+    if (selectedId === noteToMove.id && filter.kind === 'notebook' && filter.id === noteToMove.notebook) {
+      setFilter({kind: 'notebook', id: notebookId});
+    }
+  }
+
   async function renameNoteTarget(noteToRename, newName) {
     const name = String(newName || '').trim();
     if (!noteToRename || !name) return;
@@ -1119,6 +1146,7 @@ export default function App() {
         onOpenBacklink={(noteId) => openNote(db.notes.find((candidate) => candidate.id === noteId))}
         onPasteImage={pasteImageFile}
         onTogglePreviewTask={togglePreviewTask}
+        onChangeNotebook={changeNoteNotebook}
       />
       )}
 

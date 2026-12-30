@@ -83,7 +83,8 @@ const FORMAT_ACTIONS = [
  *   onOpenWikiLink?: (target: string) => void,
  *   onOpenBacklink?: (noteId: string) => void,
  *   onPasteImage?: (file: File) => Promise<string>,
- *   onTogglePreviewTask?: (lineIndex: number, completed: boolean) => void
+ *   onTogglePreviewTask?: (lineIndex: number, completed: boolean) => void,
+ *   onChangeNotebook?: (note: any, notebookId: string) => void
  * }} props
  */
 export default function EditorPane({
@@ -115,6 +116,7 @@ export default function EditorPane({
   onOpenBacklink,
   onPasteImage,
   onTogglePreviewTask,
+  onChangeNotebook,
 }) {
   const [showBacklinks, setShowBacklinks] = useState(true);
   if (!note) {
@@ -214,7 +216,11 @@ export default function EditorPane({
           <select
             aria-label="Notebook"
             value={note.notebook}
-            onChange={(event) => onPatch({notebook: event.target.value})}
+            onChange={(event) =>
+              onChangeNotebook
+                ? onChangeNotebook(note, event.target.value)
+                : onPatch({notebook: event.target.value})
+            }
           >
             {notebooks.map((notebook) => (
               <option key={notebook.id} value={notebook.id}>

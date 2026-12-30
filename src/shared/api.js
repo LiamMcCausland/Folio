@@ -89,6 +89,10 @@ export const renameWorkspacePath = (relPath, name) =>
 export const deleteWorkspacePath = (relPath) =>
   requestJson(API.workspaceDelete, {method: 'POST', body: {path: relPath}});
 
+/** Moves a note into another workspace folder. */
+export const moveWorkspaceNote = (relPath, notebook) =>
+  requestJson(API.workspaceMove, {method: 'POST', body: {path: relPath, notebook}});
+
 /**
  * Browser/dev fallback for the native picker. The desktop app normally uses the
  * preload bridge instead; this endpoint exists for parity when running in a tab.
