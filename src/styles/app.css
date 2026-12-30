@@ -241,3 +241,7 @@ input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
 .graph-node.selected text,.graph-node.hovered text{fill:var(--text)}
 .graph-node.dim{opacity:.16}
 .graph-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:11px}
+
+/* Sidebar shortcut hints */
+.nav-shortcut{font-size:9px;line-height:1;color:var(--muted);opacity:.75;border:1px solid var(--line);border-radius:4px;padding:3px 5px;font-family:inherit;letter-spacing:.3px;background:var(--field);flex-shrink:0}
+.nav-item small + .nav-shortcut{margin-left:2px}

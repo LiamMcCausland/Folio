@@ -74,7 +74,7 @@ A self-contained local library is also available for notes that don't belong to 
 - **Persistent state** — vim toggle, editor mode, theme, open note and panel layout are restored between launches.
 - **Private by design** — the local server binds to `127.0.0.1` with a per-launch token, the renderer is sandboxed, and there is no telemetry.
 
-Keyboard shortcuts: `Cmd/Ctrl+N` new note · `Cmd/Ctrl+K` search · `Cmd/Ctrl+P` quick switcher · `Cmd/Ctrl+Shift+D` daily note · `Cmd/Ctrl+Shift+C` calendar · `Cmd/Ctrl+G` graph · `Cmd/Ctrl+E` cycle editor modes · `Cmd/Ctrl+S` save now.
+Keyboard shortcuts: `Cmd/Ctrl+N` new note · `Cmd/Ctrl+K` search · `Cmd/Ctrl+P` quick switcher · `Cmd/Ctrl+1` all notes · `Cmd/Ctrl+2` pinned · `Cmd/Ctrl+3` board · `Cmd/Ctrl+Shift+C` calendar · `Cmd/Ctrl+G` graph · `Cmd/Ctrl+Shift+D` daily note · `Cmd/Ctrl+E` cycle editor modes · `Cmd/Ctrl+S` save now.
 
 ## Technology stack
 

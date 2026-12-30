@@ -231,6 +231,33 @@ export default function App() {
             openDailyNote();
           }
           break;
+        case '1':
+          if (!event.shiftKey && !event.altKey) {
+            event.preventDefault();
+            setFilter({kind: 'all'});
+            setQuery('');
+            setNoteMenuOpen(false);
+            setQuickSwitcherOpen(false);
+          }
+          break;
+        case '2':
+          if (!event.shiftKey && !event.altKey) {
+            event.preventDefault();
+            setFilter({kind: 'pinned'});
+            setQuery('');
+            setNoteMenuOpen(false);
+            setQuickSwitcherOpen(false);
+          }
+          break;
+        case '3':
+          if (!event.shiftKey && !event.altKey) {
+            event.preventDefault();
+            setFilter({kind: 'board'});
+            setQuery('');
+            setNoteMenuOpen(false);
+            setQuickSwitcherOpen(false);
+          }
+          break;
         case 'g':
           event.preventDefault();
           setFilter({kind: 'graph'});

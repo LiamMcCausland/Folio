@@ -42,7 +42,7 @@ import {STATUSES, STATUS_COLORS} from '../../shared/ui.js';
 import {STATUS_ICONS} from '../../shared/icons.js';
 
 /** Sidebar filter row used for "All notes", statuses and tags. */
-function NavItem({icon: Icon, label, filter, currentFilter, count, statusColor, dotColor, onChoose}) {
+function NavItem({icon: Icon, label, filter, currentFilter, count, statusColor, dotColor, shortcut, onChoose}) {
   const isActive = currentFilter.kind === filter.kind && currentFilter.id === filter.id;
 
   return (
@@ -54,6 +54,7 @@ function NavItem({icon: Icon, label, filter, currentFilter, count, statusColor, 
       )}
       <span>{label}</span>
       {count !== undefined && <small>{count}</small>}
+      {shortcut && <kbd className="nav-shortcut">{shortcut}</kbd>}
     </button>
   );
 }
@@ -251,6 +252,17 @@ export default function Sidebar({
   const pinnedCount = activeNotes.filter((note) => note.pinned).length;
   const topLevelNotebooks = notebooks.filter((notebook) => !notebook.parent);
   const workspaceInitial = ((workspace?.name || 'Local').trim().charAt(0) || 'L').toUpperCase();
+  const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform || '');
+  const mod = isMac ? '⌘' : 'Ctrl+';
+  const shift = isMac ? '⇧' : 'Shift+';
+  const viewShortcuts = {
+    all: mod + '1',
+    pinned: mod + '2',
+    board: mod + '3',
+    calendar: mod + shift + 'C',
+    graph: mod + 'G',
+    daily: mod + shift + 'D',
+  };
 
   return (
     <aside className="sidebar">
@@ -275,15 +287,15 @@ export default function Sidebar({
 
       <div className="sidebar-scroll">
         <nav>
-          <NavItem icon={FileText} label="All notes" filter={{kind: 'all'}} currentFilter={filter} count={activeNotes.length} onChoose={onChooseFilter} />
-          <NavItem icon={Pin} label="Pinned notes" filter={{kind: 'pinned'}} currentFilter={filter} count={pinnedCount} onChoose={onChooseFilter} />
-          <NavItem icon={LayoutGrid} label="Board" filter={{kind: 'board'}} currentFilter={filter} onChoose={onChooseFilter} />
-          <NavItem icon={Calendar} label="Calendar" filter={{kind: 'calendar'}} currentFilter={filter} onChoose={onChooseFilter} />
-          <NavItem icon={Network} label="Graph" filter={{kind: 'graph'}} currentFilter={filter} onChoose={onChooseFilter} />
+          <NavItem icon={FileText} label="All notes" filter={{kind: 'all'}} currentFilter={filter} count={activeNotes.length} shortcut={viewShortcuts.all} onChoose={onChooseFilter} />
+          <NavItem icon={Pin} label="Pinned notes" filter={{kind: 'pinned'}} currentFilter={filter} count={pinnedCount} shortcut={viewShortcuts.pinned} onChoose={onChooseFilter} />
+          <NavItem icon={LayoutGrid} label="Board" filter={{kind: 'board'}} currentFilter={filter} shortcut={viewShortcuts.board} onChoose={onChooseFilter} />
+          <NavItem icon={Calendar} label="Calendar" filter={{kind: 'calendar'}} currentFilter={filter} shortcut={viewShortcuts.calendar} onChoose={onChooseFilter} />
+          <NavItem icon={Network} label="Graph" filter={{kind: 'graph'}} currentFilter={filter} shortcut={viewShortcuts.graph} onChoose={onChooseFilter} />
           <button className="nav-item" onClick={onOpenDailyNote}>
             <CalendarDays size={17} />
             <span>Daily note</span>
-            <small>⌘⇧D</small>
+            <kbd className="nav-shortcut">{viewShortcuts.daily}</kbd>
           </button>
         </nav>
 
