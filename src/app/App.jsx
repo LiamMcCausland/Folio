@@ -15,6 +15,7 @@ import BoardPanel from './../features/notes/BoardPanel.jsx';
 import CalendarPanel from './../features/notes/CalendarPanel.jsx';
 import GraphPanel from './../features/notes/GraphPanel.jsx';
 import HistoryPanel from './../features/editor/HistoryPanel.jsx';
+import TabBar from './../features/editor/TabBar.jsx';
 import EditorPane from './../features/editor/EditorPane.jsx';
 import EditModal from './../features/modals/EditModal.jsx';
 import QuickSwitcher from './../features/modals/QuickSwitcher.jsx';
@@ -26,6 +27,7 @@ import {uid, stamp, downloadFile, tagColorFor, notebookColorFor} from './../shar
 import {selectVisibleNotes} from './../features/notes/selectVisibleNotes.js';
 import {buildWikiIndex, resolveWikiTarget} from './../shared/wikiLinks.js';
 import {renderTemplate, DEFAULT_DAILY_TEMPLATE} from './../shared/templates.js';
+import {createLayout, activeNoteId, setActiveNote, activatePane, activateTab, closeTab, splitPane, closePane, moveTab, pruneLayout} from './../shared/layout.js';
 import {
   extractTasks,
   taskCounts,
@@ -58,10 +60,30 @@ function nextEditorMode(mode) {
 }
 
 export default function App() {
-  // --- Selection, filtering and UI state ---
-  const [selectedId, setSelectedId] = useState(
-    () => localStorage.getItem('selectedNoteId') || 'welcome',
+  // --- Selection, tabs/panes, filtering and UI state ---
+  const [paneLayout, setPaneLayout] = useState(() =>
+    createLayout(localStorage.getItem('selectedNoteId') || 'welcome'),
   );
+  const panes = paneLayout.panes;
+  const activePaneId = paneLayout.activePaneId;
+  const splitDirection = paneLayout.splitDirection;
+  const selectedId = activeNoteId(paneLayout);
+
+  function setSelectedId(value) {
+    setPaneLayout((current) => {
+      const nextId = typeof value === 'function' ? value(activeNoteId(current)) : value;
+      return setActiveNote(current, nextId || null);
+    });
+  }
+
+  function splitPaneFrom(paneId, direction) {
+    setPaneLayout((current) => splitPane(activatePane(current, paneId), direction));
+  }
+
+  function closePaneById(paneId) {
+    setPaneLayout((current) => closePane(current, paneId));
+  }
+
   const [filter, setFilter] = useState({kind: 'all'});
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState(localStorage.getItem('mode') || 'split');
@@ -86,6 +108,7 @@ export default function App() {
   const [isWorkspaceMenuOpen, setIsWorkspaceMenuOpen] = useState(false);
   const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyNoteId, setHistoryNoteId] = useState(null);
   const [dailyFolder, setDailyFolder] = useState('Journal');
   const [dailyTemplate, setDailyTemplate] = useState(DEFAULT_DAILY_TEMPLATE);
   const [sidebarWidth, setSidebarWidth] = useState(() => {
@@ -99,8 +122,12 @@ export default function App() {
       : DEFAULT_NOTE_LIST_WIDTH;
   });
 
-  // --- Refs shared with the editor and file inputs ---
-  const editorRef = useRef(null);
+  // --- Refs shared with the editors and file inputs ---
+  const editorRefs = useRef(new Map());
+  function getEditorRef(paneId) {
+    if (!editorRefs.current.has(paneId)) editorRefs.current.set(paneId, React.createRef());
+    return editorRefs.current.get(paneId);
+  }
   const searchInputRef = useRef(null);
   const importInputRef = useRef(null);
   const restoreInputRef = useRef(null);
@@ -157,7 +184,33 @@ export default function App() {
         if (typeof data.noteListOpen === 'boolean') setIsNoteListOpen(data.noteListOpen);
         if (Number.isFinite(data.sidebarWidth)) setSidebarWidth(data.sidebarWidth);
         if (Number.isFinite(data.noteListWidth)) setNoteListWidth(data.noteListWidth);
-        if (typeof data.selectedNoteId === 'string') setSelectedId(data.selectedNoteId);
+        if (Array.isArray(data.panes) && data.panes.length) {
+          const restored = data.panes
+            .filter((pane) => pane && typeof pane.id === 'string' && Array.isArray(pane.tabs))
+            .slice(0, 2)
+            .map((pane) => {
+              const tabs = [...new Set(pane.tabs.filter((id) => typeof id === 'string'))];
+              const activeId =
+                typeof pane.activeId === 'string' && tabs.includes(pane.activeId)
+                  ? pane.activeId
+                  : tabs[0] || null;
+              return {id: pane.id, tabs, activeId};
+            });
+          if (restored.length) {
+            setPaneLayout({
+              panes: restored,
+              activePaneId: restored.some((pane) => pane.id === data.activePaneId)
+                ? data.activePaneId
+                : restored[0].id,
+              splitDirection:
+                restored.length > 1 && (data.splitDirection === 'columns' || data.splitDirection === 'rows')
+                  ? data.splitDirection
+                  : null,
+            });
+          }
+        } else if (typeof data.selectedNoteId === 'string') {
+          setPaneLayout((current) => setActiveNote(current, data.selectedNoteId));
+        }
         if (typeof data.dailyFolder === 'string') setDailyFolder(data.dailyFolder);
         if (typeof data.dailyTemplate === 'string') setDailyTemplate(data.dailyTemplate);
       })
@@ -191,12 +244,15 @@ export default function App() {
         sidebarWidth,
         noteListWidth,
         selectedNoteId: selectedId || '',
+        panes: paneLayout.panes,
+        activePaneId: paneLayout.activePaneId,
+        splitDirection: paneLayout.splitDirection,
         dailyFolder,
         dailyTemplate,
       }).catch(() => {});
     }, 300);
     return () => clearTimeout(timer);
-  }, [vimEnabled, mode, theme, isSidebarOpen, isNoteListOpen, sidebarWidth, noteListWidth, selectedId, dailyFolder, dailyTemplate]);
+  }, [vimEnabled, mode, theme, isSidebarOpen, isNoteListOpen, sidebarWidth, noteListWidth, selectedId, paneLayout, dailyFolder, dailyTemplate]);
 
   // --- Recently opened workspaces + active workspace summary ---
   useEffect(() => {
@@ -315,6 +371,10 @@ export default function App() {
   const notebookColor = (notebook) => notebookColorFor(notebook);
   const wikiIndex = useMemo(() => (db ? buildWikiIndex(db.notes) : new Map()), [db?.notes]);
   const backlinks = note ? wikiIndex.get(note.id) || [] : [];
+  const notesById = useMemo(
+    () => new Map((db?.notes || []).map((candidate) => [candidate.id, candidate])),
+    [db?.notes],
+  );
 
   // Keep the selection valid when filtering or after deleting the active note.
   useEffect(() => {
@@ -323,6 +383,13 @@ export default function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filter, query, db]);
+
+  // Remove tabs for notes that no longer exist (deleted/workspace switched).
+  useEffect(() => {
+    if (!db) return;
+    const validIds = new Set(db.notes.map((candidate) => candidate.id));
+    setPaneLayout((current) => pruneLayout(current, validIds));
+  }, [db?.notes]);
 
   // --- Note mutations ---
   function newNote(useTemplate = false) {
@@ -391,13 +458,18 @@ export default function App() {
     setNoteMenuOpen(false);
   }
 
-  function patchNote(fields) {
+  function patchNoteById(noteId, fields) {
+    if (!noteId) return;
     change((current) => ({
       ...current,
       notes: current.notes.map((candidate) =>
-        candidate.id === selectedId ? {...candidate, ...fields, updated: stamp()} : candidate,
+        candidate.id === noteId ? {...candidate, ...fields, updated: stamp()} : candidate,
       ),
     }));
+  }
+
+  function patchNote(fields) {
+    patchNoteById(selectedId, fields);
   }
 
   function openNote(targetNote) {
@@ -567,7 +639,7 @@ export default function App() {
     setIsWorkspaceMenuOpen(false);
     setFilter({kind: 'all'});
     setQuery('');
-    setSelectedId(result.library.notes[0]?.id || null);
+    setPaneLayout(createLayout(result.library.notes[0]?.id || null));
   }
 
   async function openFolder() {
@@ -621,7 +693,7 @@ export default function App() {
       replaceLibrary(data || createSeedData(), revision);
       setFilter({kind: 'all'});
       setQuery('');
-      setSelectedId((data?.notes[0] || createSeedData().notes[0])?.id || null);
+      setPaneLayout(createLayout((data?.notes[0] || createSeedData().notes[0])?.id || null));
       setIsWorkspaceMenuOpen(false);
     } catch (workspaceError) {
       setError(workspaceError.message || 'Could not switch workspace');
@@ -833,7 +905,9 @@ export default function App() {
     }
 
     if (modal === 'tags') {
-      patchNote({tags: [...new Set(modalValue.split(',').map((tag) => tag.trim()).filter(Boolean))]});
+      patchNoteById(modalTarget?.id || selectedId, {
+        tags: [...new Set(modalValue.split(',').map((tag) => tag.trim()).filter(Boolean))],
+      });
       setModal(null);
       return;
     }
@@ -855,20 +929,20 @@ export default function App() {
     }
   }
 
-  function formatSelection(before, after = '') {
-    const editorHandle = editorRef.current;
-    if (!editorHandle || !note) return;
+  function formatSelectionFor(noteId, editorHandle, before, after = '') {
+    const targetNote = db?.notes.find((candidate) => candidate.id === noteId);
+    if (!editorHandle || !targetNote) return;
 
     const selectionStart = editorHandle.selectionStart;
     const selectionEnd = editorHandle.selectionEnd;
     const updatedBody =
-      note.body.slice(0, selectionStart) +
+      targetNote.body.slice(0, selectionStart) +
       before +
-      note.body.slice(selectionStart, selectionEnd) +
+      targetNote.body.slice(selectionStart, selectionEnd) +
       after +
-      note.body.slice(selectionEnd);
+      targetNote.body.slice(selectionEnd);
 
-    patchNote({body: updatedBody});
+    patchNoteById(noteId, {body: updatedBody});
 
     // Restore the selection around the inserted formatting after React re-renders.
     requestAnimationFrame(() => {
@@ -924,11 +998,15 @@ export default function App() {
     importInputRef.current?.click();
   }
 
-  function exportNoteMarkdown() {
-    if (!note) return;
-    const safeTitle = (note.title || 'note').replace(/[/\\]/g, '-');
-    downloadFile(safeTitle + '.md', note.body, 'text/markdown');
+  function exportNoteMarkdownFor(targetNote) {
+    if (!targetNote) return;
+    const safeTitle = (targetNote.title || 'note').replace(/[/\\]/g, '-');
+    downloadFile(safeTitle + '.md', targetNote.body, 'text/markdown');
     setNoteMenuOpen(false);
+  }
+
+  function exportNoteMarkdown() {
+    exportNoteMarkdownFor(note);
   }
 
   function exportBackup() {
@@ -1196,41 +1274,96 @@ export default function App() {
       )}
 
       {filter.kind !== 'board' && filter.kind !== 'calendar' && filter.kind !== 'graph' && (
-      <EditorPane
-        note={note}
-        notebooks={db.notebooks}
-        mode={mode}
-        theme={theme}
-        saveStatus={saveStatus}
-        isMenuOpen={noteMenuOpen}
-        hasWorkspace={Boolean(workspace)}
-        vimEnabled={vimEnabled}
-        editorRef={editorRef}
-        tagColor={tagColor}
-        onToggleSidebar={() => setIsSidebarOpen((open) => !open)}
-        onToggleNoteList={() => setIsNoteListOpen((open) => !open)}
-        onPatch={patchNote}
-        onSetMode={setMode}
-        onToggleMenu={() => setNoteMenuOpen((open) => !open)}
-        onDuplicate={duplicateNote}
-        onNewFromTemplate={() => openDailyNote()}
-        onExportMarkdown={exportNoteMarkdown}
-        onToggleTrash={() => {
-          patchNote({trashed: !note.trashed});
-          setNoteMenuOpen(false);
-        }}
-        onOpenTagEditor={() => openEditModal('tags', note?.tags.join(', '))}
-        formatSelection={formatSelection}
-        onNewNote={() => newNote()}
-        backlinks={backlinks}
-        resolveWikiTarget={(target) => resolveWikiTarget(activeNotes, target)}
-        onOpenWikiLink={openWikiTarget}
-        onOpenBacklink={(noteId) => openNote(db.notes.find((candidate) => candidate.id === noteId))}
-        onPasteImage={pasteImageFile}
-        onTogglePreviewTask={togglePreviewTask}
-        onChangeNotebook={changeNoteNotebook}
-        onOpenHistory={() => setHistoryOpen(true)}
-      />
+        <div className="editor-workspace">
+          <div className={'editor-panes' + (splitDirection ? ' split-' + splitDirection : '')}>
+            {panes.map((pane) => {
+              const paneNote = pane.activeId ? notesById.get(pane.activeId) : null;
+              const paneEditorRef = getEditorRef(pane.id);
+              const paneBacklinks = paneNote ? wikiIndex.get(paneNote.id) || [] : [];
+              return (
+                <section
+                  key={pane.id}
+                  className={pane.id === activePaneId ? 'editor-pane-shell active' : 'editor-pane-shell'}
+                  onMouseDown={() => setPaneLayout((current) => activatePane(current, pane.id))}
+                  onFocusCapture={() => setPaneLayout((current) => activatePane(current, pane.id))}
+                >
+                  <TabBar
+                    pane={pane}
+                    notesById={notesById}
+                    canSplit={panes.length < 2}
+                    canClosePane={panes.length > 1}
+                    onActivateTab={(paneId, noteId) =>
+                      setPaneLayout((current) => activateTab(current, paneId, noteId))
+                    }
+                    onCloseTab={(paneId, noteId) =>
+                      setPaneLayout((current) => closeTab(current, paneId, noteId))
+                    }
+                    onNewTab={() => {
+                      setPaneLayout((current) => activatePane(current, pane.id));
+                      newNote();
+                    }}
+                    onSplit={(direction) => splitPaneFrom(pane.id, direction)}
+                    onClosePane={closePaneById}
+                    onMoveTab={(fromPaneId, noteId, toPaneId, beforeId) =>
+                      setPaneLayout((current) => moveTab(current, fromPaneId, noteId, toPaneId, beforeId))
+                    }
+                  />
+                  <EditorPane
+                    note={paneNote}
+                    notebooks={db.notebooks}
+                    mode={mode}
+                    theme={theme}
+                    saveStatus={saveStatus}
+                    isMenuOpen={noteMenuOpen}
+                    hasWorkspace={Boolean(workspace)}
+                    vimEnabled={vimEnabled}
+                    editorRef={paneEditorRef}
+                    tagColor={tagColor}
+                    onToggleSidebar={() => setIsSidebarOpen((open) => !open)}
+                    onToggleNoteList={() => setIsNoteListOpen((open) => !open)}
+                    onPatch={(fields) => patchNoteById(paneNote?.id, fields)}
+                    onSetMode={setMode}
+                    onToggleMenu={() => setNoteMenuOpen((open) => !open)}
+                    onDuplicate={() => duplicateSpecificNote(paneNote)}
+                    onNewFromTemplate={() => {
+                      setPaneLayout((current) => activatePane(current, pane.id));
+                      openDailyNote();
+                    }}
+                    onExportMarkdown={() => exportNoteMarkdownFor(paneNote)}
+                    onToggleTrash={() => {
+                      if (!paneNote) return;
+                      patchNoteById(paneNote.id, {trashed: !paneNote.trashed});
+                      setNoteMenuOpen(false);
+                    }}
+                    onOpenTagEditor={() =>
+                      openEditModal('tags', paneNote?.tags.join(', '), '', paneNote)
+                    }
+                    formatSelection={(before, after) =>
+                      formatSelectionFor(paneNote?.id, paneEditorRef.current, before, after)
+                    }
+                    onNewNote={() => newNote()}
+                    backlinks={paneBacklinks}
+                    resolveWikiTarget={(target) => resolveWikiTarget(activeNotes, target)}
+                    onOpenWikiLink={openWikiTarget}
+                    onOpenBacklink={(noteId) => openNote(db.notes.find((candidate) => candidate.id === noteId))}
+                    onPasteImage={pasteImageFile}
+                    onTogglePreviewTask={(lineIndex, completed) => {
+                      if (!paneNote) return;
+                      updateTaskBody(paneNote.id, lineIndex, (body) =>
+                        setTaskCompletedInBody(body, lineIndex, completed),
+                      );
+                    }}
+                    onChangeNotebook={changeNoteNotebook}
+                    onOpenHistory={() => {
+                      setHistoryNoteId(paneNote?.id || null);
+                      setHistoryOpen(true);
+                    }}
+                  />
+                </section>
+              );
+            })}
+          </div>
+        </div>
       )}
 
       {error && (
@@ -1259,16 +1392,19 @@ export default function App() {
           onSubmit={submitEditModal}
           onClose={() => setModal(null)}
           onClearTags={() => {
-            patchNote({tags: []});
+            patchNoteById(modalTarget?.id || selectedId, {tags: []});
             setModal(null);
           }}
         />
       )}
 
-      {historyOpen && note && (
+      {historyOpen && (notesById.get(historyNoteId) || note) && (
         <HistoryPanel
-          note={note}
-          onClose={() => setHistoryOpen(false)}
+          note={notesById.get(historyNoteId) || note}
+          onClose={() => {
+            setHistoryOpen(false);
+            setHistoryNoteId(null);
+          }}
           onRestore={restoreHistoryFromVersion}
         />
       )}

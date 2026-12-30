@@ -245,3 +245,28 @@ input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
 /* Sidebar shortcut hints */
 .nav-shortcut{font-size:9px;line-height:1;color:var(--muted);opacity:.75;border:1px solid var(--line);border-radius:4px;padding:3px 5px;font-family:inherit;letter-spacing:.3px;background:var(--field);flex-shrink:0}
 .nav-item small + .nav-shortcut{margin-left:2px}
+
+/* Editor workspace: tabs and split panes */
+.editor-workspace{display:flex;min-width:0;min-height:0;padding-top:30px;background:var(--bg)}
+.editor-panes{display:flex;flex:1;min-width:0;min-height:0;width:100%}
+.editor-panes.split-columns{flex-direction:row}
+.editor-panes.split-rows{flex-direction:column}
+.editor-pane-shell{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative;background:var(--bg)}
+.editor-pane-shell + .editor-pane-shell{border-left:1px solid var(--line)}
+.editor-panes.split-rows .editor-pane-shell + .editor-pane-shell{border-left:0;border-top:1px solid var(--line)}
+.editor-pane-shell .editor-panel{padding-top:0;flex:1;min-height:0}
+.tab-bar{height:34px;flex-shrink:0;display:flex;align-items:center;background:var(--side);border-bottom:1px solid var(--line);min-width:0}
+.editor-pane-shell.active .tab-bar{box-shadow:inset 0 2px 0 color-mix(in srgb,var(--accent) 35%,transparent)}
+.tab-list{display:flex;align-items:center;flex:1;min-width:0;height:100%;overflow-x:auto;scrollbar-width:none}
+.tab-list::-webkit-scrollbar{display:none}
+.tab{display:flex;align-items:center;gap:6px;height:100%;padding:0 7px 0 11px;border-right:1px solid var(--line);font-size:10px;color:var(--muted);max-width:190px;min-width:92px;cursor:pointer;position:relative;flex-shrink:0;background:transparent;border-radius:0;outline:none}
+.tab:hover{background:var(--hover);color:var(--text)}
+.tab.active{background:var(--bg);color:var(--text)}
+.tab.active::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--accent)}
+.tab svg{flex-shrink:0;color:var(--muted)}
+.tab.active svg{color:var(--accent)}
+.tab-title{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tab-close{width:18px;height:18px;display:grid;place-items:center;border-radius:4px;padding:0;color:var(--muted);opacity:.55;background:transparent;flex-shrink:0}
+.tab-close:hover{background:var(--hover);color:var(--text);opacity:1}
+.tab-actions{display:flex;align-items:center;gap:1px;padding:0 6px;flex-shrink:0}
+.tab-actions .icon-button{width:26px;height:26px}

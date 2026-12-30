@@ -59,6 +59,7 @@ A self-contained local library is also available for notes that don't belong to 
 - **Vim keybindings** — optional normal/insert/visual motions, available in every editing mode and toggled from Settings.
 - **Organisation** — nested notebooks, tags, statuses, pinning, search, sorting and trash, with collapse/expand-all notebook controls.
 - **Flexible layout** — draggable sidebar and note list widths, either panel can be hidden, and the editor adapts to narrow windows.
+- **Tabs & split panes** — open notes in tabs (close with × or middle-click, drag to reorder or move between panes), split the editor right/down, close a pane, and restore the whole tab/pane layout between launches.
 - **Five themes** — warm charcoal, paper, graphite, Nord and forest.
 - **Conflict-safe autosave** — revision-checked saves prevent a stale window from overwriting newer edits.
 - **Tasks** — checkbox tasks with `📅 YYYY-MM-DD` / `due:: YYYY-MM-DD` due dates, sidebar Today/Overdue/Upcoming views, date pickers, and interactive preview checkboxes.
