@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/LiamMcCausland/Folio/releases/latest"><img alt="Latest release" src="https://img.shields.io/badge/release-v1.0.0-8B5CF6?style=for-the-badge"></a>
-  <img alt="macOS" src="https://img.shields.io/badge/macOS-arm64-000000?style=for-the-badge&logo=apple&logoColor=white">
+  <a href="https://github.com/LiamMcCausland/Folio/releases/latest"><img alt="Latest release" src="https://img.shields.io/badge/release-v1.1.0-8B5CF6?style=for-the-badge"></a>
+  <img alt="macOS · Windows · Linux" src="https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-000000?style=for-the-badge&logo=apple&logoColor=white">
   <img alt="Electron 45" src="https://img.shields.io/badge/Electron%2045-47848F?style=for-the-badge&logo=electron&logoColor=white">
   <img alt="React 19" src="https://img.shields.io/badge/React%2019-61DAFB?style=for-the-badge&logo=react&logoColor=black">
   <img alt="Vite 6" src="https://img.shields.io/badge/Vite%206-646CFF?style=for-the-badge&logo=vite&logoColor=white">
@@ -21,7 +21,7 @@
 
 ## Overview
 
-Folio is a desktop Markdown notes app for people who keep their notes as plain files. Open any folder and Folio treats it as a workspace: Markdown files become notes, subdirectories become nested notebooks, and every edit is written straight back to the original `.md` file. No account, no sync service, no proprietary format.
+Folio is a cross-platform desktop Markdown notes app for people who keep their notes as plain files. Open any folder and Folio treats it as a workspace: Markdown files become notes, subdirectories become nested notebooks, and every edit is written straight back to the original `.md` file. No account, no sync service, no proprietary format.
 
 A self-contained local library is also available for notes that don't belong to a folder. Workspace metadata (tags, statuses, pins, trash) is stored separately in the app's data directory, so your Markdown stays clean and portable.
 
@@ -50,8 +50,8 @@ A self-contained local library is also available for notes that don't belong to 
 
 ## Key features
 
-- **Folder workspaces** — open any directory with the native macOS picker. Markdown files and subdirectories are loaded automatically; recent folders and the last workspace reopen on launch.
-- **Edits in place** — changes go directly to the source `.md` files. New notes become plain Markdown files; new notebooks become directories. Files are never moved or reorganised.
+- **Folder workspaces** — open any directory with the native folder picker. Markdown files and subdirectories are loaded automatically; recent folders and the last workspace reopen on launch.
+- **Edits in place** — changes go directly to the source `.md` files. New notes become plain Markdown files; new notebooks become directories. Files are only moved, renamed or deleted when you explicitly use the file management actions.
 - **Local library mode** — keep notes inside the app when they don't belong to a folder, and switch modes from the same sidebar.
 - **Four editor modes** — Markdown source, split preview, full preview, and a WYSIWYG-style **Live preview** that hides Markdown markers and styles headings, quotes, emphasis, links, code fences and math inline.
 - **Code and diagrams** — fenced code blocks are highlighted with language grammars; ```mermaid blocks render as diagrams; images render through a sandboxed workspace endpoint.
@@ -70,6 +70,7 @@ A self-contained local library is also available for notes that don't belong to 
 - **Board** — kanban columns over note statuses with drag-and-drop and tag filtering.
 - **Properties** — edit YAML frontmatter in a form; frontmatter is hidden from the preview.
 - **Wiki links, backlinks & quick switcher** — `[[Note]]`, `[[Note|alias]]`, `![[image.png]]` embeds, a backlinks panel and `Cmd/Ctrl+P` jump box.
+- **Image embeds & paste** — Obsidian-style `![[Pasted image.png]]` embeds resolve across the workspace in preview and Live preview; paste copied images into the editor and they are saved under `<workspace>/pictures/`.
 - **File management** — right-click notes/folders in the sidebar to rename, duplicate or delete; File → Import Markdown… / Export for moving notes in and out.
 - **Backups** — import Markdown, export a note or the whole library, and restore JSON backups.
 - **Persistent state** — vim toggle, editor mode, theme, open note and panel layout are restored between launches.
@@ -93,12 +94,31 @@ Keyboard shortcuts: `Cmd/Ctrl+N` new note · `Cmd/Ctrl+K` search · `Cmd/Ctrl+P`
 
 ## Installation
 
-Download the latest build from [Releases](https://github.com/LiamMcCausland/Folio/releases/latest):
+Download the latest release from [Releases](https://github.com/LiamMcCausland/Folio/releases/latest). Version **1.1.0** includes installers/packages for macOS, Windows and Linux:
 
-- `Folio-1.0.0-arm64.dmg` — installer (Apple silicon)
-- `Folio-1.0.0-arm64.app.zip` — zipped app bundle
+### macOS (unsigned)
+- `Folio-1.1.0-mac-arm64.dmg` — installer for Apple silicon
+- `Folio-1.1.0-mac-x64.dmg` — installer for Intel Macs
+- `Folio-1.1.0-mac-arm64.zip` / `Folio-1.1.0-mac-x64.zip` — zipped app bundles
 
-The build is unsigned, so on first launch right-click the app and choose **Open** (or allow it in System Settings → Privacy & Security).
+Open the DMG and drag **Folio** to Applications. The build is unsigned: on first launch right-click the app and choose **Open** (or allow it in System Settings → Privacy & Security).
+
+### Windows (unsigned)
+- `Folio-Setup-1.1.0-x64.exe` — assisted NSIS installer
+- `Folio-1.1.0-win-x64.zip` — portable zip
+
+Run the installer, or unzip the portable build and launch `Folio.exe`. Windows SmartScreen may warn because the build is unsigned — choose **More info → Run anyway**.
+
+### Linux (x64)
+- `Folio-1.1.0-linux-x64.AppImage` — portable AppImage
+- `Folio-1.1.0-linux-x64.tar.gz` — unpacked archive
+
+```bash
+chmod +x Folio-1.1.0-linux-x64.AppImage
+./Folio-1.1.0-linux-x64.AppImage
+```
+
+The AppImage is unsigned; if FUSE is unavailable, run it with `--appimage-extract-and-run`.
 
 ## Development
 
@@ -135,24 +155,20 @@ npm run test:e2e  # Playwright browser tests
 ## Building for macOS, Linux and Windows
 
 ```bash
-# macOS
-npm run build:mac                                  # unpacked app in release/mac-arm64
-npx electron-builder --mac dmg zip --arm64         # DMG and ZIP installers
+# Release builds for the three platforms (outputs to release/)
+npm run dist:mac      # DMG + ZIP for arm64 and x64
+npm run dist:win      # NSIS installer + ZIP for x64
+npm run dist:linux    # AppImage + tar.gz for x64
 
-# Linux (AppImage and tar.gz; host architecture by default)
-npm run build:linux
-npm run build:linux:dir                            # unpacked folder for a quick check
-npm run build:linux:x64                            # force x64 (also :arm64)
-
-# Windows (NSIS installer and zip; host architecture by default)
-npm run build:win
-npm run build:win:dir                              # unpacked folder for a quick check
-npm run build:win:x64                              # force x64 (also :arm64)
+# Quick unpacked builds
+npm run build:mac     # unpacked app in release/mac-arm64
+npm run build:linux:dir
+npm run build:win:dir
 ```
 
 Builds are unsigned; distribute them only to people who are comfortable opening an unsigned app.
 
-Electron targets are best built on their own OS (or in CI). Cross-building Windows from macOS/Linux requires Wine for installer metadata/signing; use a Windows machine or CI runner if Wine is not installed. Linux packages are emitted into `release/` alongside the desktop entry and icon; Windows builds use `build/icon.ico` and Linux/macOS use `build/icon.png`.
+Electron targets are best built on their own OS (or in CI), though the x64 Windows/Linux packages have been cross-built successfully from an Apple silicon Mac with electron-builder. Windows builds use `build/icon.ico` and Linux/macOS use `build/icon.png`.
 
 On Linux the window uses the native window-control overlay (same 30px drag strip as Windows); on macOS it keeps the traffic lights. The application menu adapts per platform.
 
@@ -168,17 +184,17 @@ index.html             Vite entry point
 src/
   main.jsx             Renderer entry point
   app/App.jsx          Application shell and shared state
-  components/          Reusable UI primitives (icon button, panel resize handle)
+  components/          Reusable UI primitives (icon button, panel resize handle, context menu)
   features/
-    editor/            CodeMirror editor, live preview, Markdown preview, Mermaid
-    notes/             Note list, cards, filtering
+    editor/            CodeMirror editor, live preview, preview, properties, history, tabs
+    notes/             Note list, tasks, board, calendar, graph
     sidebar/           Navigation sidebar and workspace switcher
     settings/          Settings modal
-    modals/            Notebook/tag modal
+    modals/            Notebook/tag modal, quick switcher
   hooks/useLibrary.js  Library loading and autosave hook
-  shared/              API client, constants, seed data, UI helpers
+  shared/              API client, task/wiki/frontmatter/calendar/graph/layout/template helpers
   styles/app.css       Application styles and themes
-build/                 App icon source and rendered PNG
+build/                 App icon source, PNG and Windows ICO
 docs/assets/           Banner and screenshots used by this README
 e2e/                   Playwright end-to-end tests
 test/                  Server and storage tests
@@ -187,7 +203,7 @@ scripts/               Manual desktop smoke test
 
 ## Data and privacy
 
-The desktop app stores its data in the OS user-data directory (`~/Library/Application Support/Folio` on macOS, `%APPDATA%\Folio` on Windows, `~/.config/Folio` on Linux; override with `FOLIO_USER_DATA`). Library mode persists notes to `library.json`; workspace mode reads and writes your Markdown files in place and keeps only metadata and UI state in the app data directory. Notes are stored unencrypted; anyone with access to those files can read them.
+The desktop app stores its data in the OS user-data directory (`~/Library/Application Support/Folio` on macOS, `%APPDATA%\Folio` on Windows, `~/.config/Folio` on Linux; override with `FOLIO_USER_DATA`). Library mode persists notes to `library.json`; workspace mode reads and writes your Markdown files in place and keeps only workspace metadata, version-history snapshots (workspace history/cache), and UI state in the app data directory. Notes are stored unencrypted; anyone with access to those files can read them.
 
 ## License
 

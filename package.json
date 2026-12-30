@@ -1,6 +1,6 @@
 {
   "name": "folio-local",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -18,7 +18,10 @@
     "build:win": "npm run build && electron-builder --win",
     "build:win:dir": "npm run build && electron-builder --win dir",
     "build:win:x64": "npm run build && electron-builder --win --x64",
-    "build:win:arm64": "npm run build && electron-builder --win --arm64"
+    "build:win:arm64": "npm run build && electron-builder --win --arm64",
+    "dist:mac": "npm run build && electron-builder --mac dmg zip --arm64 --x64",
+    "dist:win": "npm run build && electron-builder --win --x64",
+    "dist:linux": "npm run build && electron-builder --linux --x64"
   },
   "dependencies": {
     "@codemirror/language-data": "^6.5.2",
@@ -69,18 +72,21 @@
       "identity": null,
       "target": [
         "dir"
-      ]
+      ],
+      "artifactName": "${productName}-${version}-mac-${arch}.${ext}"
     },
     "win": {
       "icon": "build/icon.ico",
       "target": [
         "nsis",
         "zip"
-      ]
+      ],
+      "artifactName": "${productName}-${version}-win-${arch}.${ext}"
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "${productName}-Setup-${version}-${arch}.${ext}"
     },
     "linux": {
       "icon": "build/icon.png",
@@ -88,7 +94,10 @@
       "target": [
         "AppImage",
         "tar.gz"
-      ]
+      ],
+      "artifactName": "${productName}-${version}-linux-${arch}.${ext}",
+      "syncDesktopName": true
     }
-  }
+  },
+  "desktopName": "folio-local.desktop"
 }
