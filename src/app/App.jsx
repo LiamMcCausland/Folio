@@ -12,6 +12,8 @@ import Sidebar from './../features/sidebar/Sidebar.jsx';
 import NoteListPanel from './../features/notes/NoteListPanel.jsx';
 import TaskListPanel from './../features/notes/TaskListPanel.jsx';
 import BoardPanel from './../features/notes/BoardPanel.jsx';
+import CalendarPanel from './../features/notes/CalendarPanel.jsx';
+import HistoryPanel from './../features/editor/HistoryPanel.jsx';
 import EditorPane from './../features/editor/EditorPane.jsx';
 import EditModal from './../features/modals/EditModal.jsx';
 import QuickSwitcher from './../features/modals/QuickSwitcher.jsx';
@@ -31,7 +33,7 @@ import {
   setTaskCompletedInBody,
   setTaskDueInBody,
 } from './../shared/tasks.js';
-import {openWorkspace, pickFolderViaApi, fetchWorkspaces, closeWorkspace, fetchLibrary, fetchUiState, saveUiState, uploadWorkspaceImage, renameWorkspacePath, deleteWorkspacePath, moveWorkspaceNote} from './../shared/api.js';
+import {openWorkspace, pickFolderViaApi, fetchWorkspaces, closeWorkspace, fetchLibrary, fetchUiState, saveUiState, uploadWorkspaceImage, renameWorkspacePath, deleteWorkspacePath, moveWorkspaceNote, restoreHistoryVersion} from './../shared/api.js';
 
 const NARROW_WINDOW_MAX_WIDTH = 850;
 const MIN_EDITOR_WIDTH = 360;
@@ -82,6 +84,7 @@ export default function App() {
   const [recentWorkspaces, setRecentWorkspaces] = useState([]);
   const [isWorkspaceMenuOpen, setIsWorkspaceMenuOpen] = useState(false);
   const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [dailyFolder, setDailyFolder] = useState('Journal');
   const [dailyTemplate, setDailyTemplate] = useState(DEFAULT_DAILY_TEMPLATE);
   const [sidebarWidth, setSidebarWidth] = useState(() => {
@@ -376,9 +379,8 @@ export default function App() {
     }
   }
 
-  function openDailyNote() {
+  function openDailyNote(dateValue = localDateString()) {
     if (!db?.notebooks.length) return;
-    const dateValue = localDateString();
     const folderName = (dailyFolder || 'Journal').trim() || 'Journal';
     const topLevel = (book) => !book.parent || book.parent === '.';
     let notebook = db.notebooks.find(
@@ -583,6 +585,23 @@ export default function App() {
   }
 
   // --- File and folder operations (sidebar context menu) ---
+  async function restoreHistoryFromVersion(noteId, versionId) {
+    try {
+      await flush();
+      const {data, revision} = await restoreHistoryVersion(noteId, versionId);
+      const previousNote = db.notes.find((candidate) => candidate.id === noteId);
+      replaceLibrary(data.library, revision);
+      const restored =
+        data.library.notes.find((candidate) => candidate.id === noteId) ||
+        (previousNote ? data.library.notes.find((candidate) => candidate.title === previousNote.title) : null);
+      if (restored) setSelectedId(restored.id);
+      return true;
+    } catch (restoreError) {
+      setError(restoreError.message || 'Could not restore version');
+      return false;
+    }
+  }
+
   async function changeNoteNotebook(noteToMove, notebookId) {
     if (!noteToMove || noteToMove.notebook === notebookId) return;
     if (workspace && /\.(md|markdown)$/i.test(noteToMove.id)) {
@@ -1003,7 +1022,7 @@ export default function App() {
 
   return (
     <div
-      className={'app ' + (isSidebarOpen ? '' : 'hide-sidebar ') + (isNoteListOpen ? '' : 'hide-list') + (filter.kind === 'board' ? ' show-board' : '')}
+      className={'app ' + (isSidebarOpen ? '' : 'hide-sidebar ') + (isNoteListOpen ? '' : 'hide-list') + (filter.kind === 'board' || filter.kind === 'calendar' ? ' show-board' : '')}
       style={{
         // Cap the stored widths against the viewport so a narrow window still
         // leaves room for the editor.
@@ -1043,7 +1062,7 @@ export default function App() {
         onQuickSearch={() => searchInputRef.current?.focus()}
         onToggleWorkspaceMenu={() => setIsWorkspaceMenuOpen((open) => !open)}
         onOpenFolder={openFolder}
-        onOpenDailyNote={openDailyNote}
+        onOpenDailyNote={() => openDailyNote()}
         onSwitchWorkspace={switchWorkspace}
         onSwitchLocal={switchToLocalLibrary}
         onOpenSettings={() => setSettingsOpen(true)}
@@ -1061,7 +1080,17 @@ export default function App() {
         onResize={setSidebarWidth}
       />
 
-      {filter.kind === 'board' ? (
+      {filter.kind === 'calendar' ? (
+        <CalendarPanel
+          notes={activeNotes}
+          tasks={allTasks}
+          today={today}
+          onOpenDay={(dateValue) => openDailyNote(dateValue)}
+          onOpenNote={openNote}
+          onToggleTask={toggleTask}
+          onToggleSidebar={() => setIsSidebarOpen((open) => !open)}
+        />
+      ) : filter.kind === 'board' ? (
         <BoardPanel
           notes={activeNotes}
           tagColor={tagColor}
@@ -1113,7 +1142,7 @@ export default function App() {
         />
       )}
 
-      {filter.kind !== 'board' && (
+      {filter.kind !== 'board' && filter.kind !== 'calendar' && (
       <EditorPane
         note={note}
         notebooks={db.notebooks}
@@ -1131,7 +1160,7 @@ export default function App() {
         onSetMode={setMode}
         onToggleMenu={() => setNoteMenuOpen((open) => !open)}
         onDuplicate={duplicateNote}
-        onNewFromTemplate={openDailyNote}
+        onNewFromTemplate={() => openDailyNote()}
         onExportMarkdown={exportNoteMarkdown}
         onToggleTrash={() => {
           patchNote({trashed: !note.trashed});
@@ -1147,6 +1176,7 @@ export default function App() {
         onPasteImage={pasteImageFile}
         onTogglePreviewTask={togglePreviewTask}
         onChangeNotebook={changeNoteNotebook}
+        onOpenHistory={() => setHistoryOpen(true)}
       />
       )}
 
@@ -1179,6 +1209,14 @@ export default function App() {
             patchNote({tags: []});
             setModal(null);
           }}
+        />
+      )}
+
+      {historyOpen && note && (
+        <HistoryPanel
+          note={note}
+          onClose={() => setHistoryOpen(false)}
+          onRestore={restoreHistoryFromVersion}
         />
       )}
 

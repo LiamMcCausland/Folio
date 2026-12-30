@@ -149,6 +149,14 @@ export async function uploadWorkspaceImage(file) {
  */
 export const fetchUiState = () => requestJson(API.uiState);
 
+/** Returns the snapshot history for a note (newest first). */
+export const fetchHistory = (noteId) =>
+  requestJson(API.history + '?note=' + encodeURIComponent(noteId));
+
+/** Restores a note to a saved snapshot version. */
+export const restoreHistoryVersion = (noteId, versionId) =>
+  requestJson(API.historyRestore, {method: 'POST', body: {note: noteId, versionId}});
+
 /** @param {object} uiState */
 export const saveUiState = (uiState) =>
   requestJson(API.uiState, {method: 'PUT', body: uiState});

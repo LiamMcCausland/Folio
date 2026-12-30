@@ -9,6 +9,7 @@ import React, {useState} from 'react';
 import {
   AlertTriangle,
   BookOpen,
+  Calendar,
   CalendarClock,
   CalendarDays,
   ChevronDown,
@@ -276,6 +277,7 @@ export default function Sidebar({
           <NavItem icon={FileText} label="All notes" filter={{kind: 'all'}} currentFilter={filter} count={activeNotes.length} onChoose={onChooseFilter} />
           <NavItem icon={Pin} label="Pinned notes" filter={{kind: 'pinned'}} currentFilter={filter} count={pinnedCount} onChoose={onChooseFilter} />
           <NavItem icon={LayoutGrid} label="Board" filter={{kind: 'board'}} currentFilter={filter} onChoose={onChooseFilter} />
+          <NavItem icon={Calendar} label="Calendar" filter={{kind: 'calendar'}} currentFilter={filter} onChoose={onChooseFilter} />
           <button className="nav-item" onClick={onOpenDailyNote}>
             <CalendarDays size={17} />
             <span>Daily note</span>

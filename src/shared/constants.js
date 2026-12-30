@@ -18,6 +18,8 @@ export const API = {
   workspaceMove: '/api/workspace/move',
   workspaceDelete: '/api/workspace/delete',
   uiState: '/api/ui-state',
+  history: '/api/history',
+  historyRestore: '/api/history/restore',
 };
 
 /** Response header carrying the revision produced by the last save. */

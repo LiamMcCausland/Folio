@@ -19,6 +19,7 @@ import {
   Eye,
   FileText,
   Folder,
+  History,
   Italic,
   Link,
   Link2,
@@ -84,7 +85,8 @@ const FORMAT_ACTIONS = [
  *   onOpenBacklink?: (noteId: string) => void,
  *   onPasteImage?: (file: File) => Promise<string>,
  *   onTogglePreviewTask?: (lineIndex: number, completed: boolean) => void,
- *   onChangeNotebook?: (note: any, notebookId: string) => void
+ *   onChangeNotebook?: (note: any, notebookId: string) => void,
+ *   onOpenHistory?: () => void
  * }} props
  */
 export default function EditorPane({
@@ -117,6 +119,7 @@ export default function EditorPane({
   onPasteImage,
   onTogglePreviewTask,
   onChangeNotebook,
+  onOpenHistory,
 }) {
   const [showBacklinks, setShowBacklinks] = useState(true);
   if (!note) {
@@ -159,6 +162,7 @@ export default function EditorPane({
         </span>
 
         <div className="editor-actions">
+          <IconButton icon={History} label="Version history" onClick={onOpenHistory} />
           <IconButton icon={Pin} active={note.pinned} label="Pin note" onClick={() => onPatch({pinned: !note.pinned})} />
 
           <div className="mode-switch">
