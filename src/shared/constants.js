@@ -14,6 +14,8 @@ export const API = {
   workspacePick: '/api/workspace/pick',
   workspaceFile: '/api/workspace/file',
   workspaceAttachment: '/api/workspace/attachment',
+  workspaceRename: '/api/workspace/rename',
+  workspaceDelete: '/api/workspace/delete',
   uiState: '/api/ui-state',
 };
 

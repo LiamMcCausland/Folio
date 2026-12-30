@@ -9,6 +9,8 @@ import IconButton from '../../components/IconButton.jsx';
 const MODAL_TITLES = {
   tags: 'Edit tags',
   rename: 'Rename notebook',
+  'rename-note': 'Rename note',
+  'rename-folder': 'Rename folder',
   notebook: 'Create a notebook',
 };
 
@@ -37,6 +39,10 @@ export default function EditModal({
   onClearTags,
 }) {
   const isTags = mode === 'tags';
+  const nameLabel =
+    mode === 'rename-note' ? 'Note name' : mode === 'rename-folder' ? 'Folder name' : 'Notebook name';
+  const namePlaceholder =
+    mode === 'rename-note' ? 'A clear title' : mode === 'rename-folder' ? 'Folder name' : 'A home for your thoughts';
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -47,12 +53,12 @@ export default function EditModal({
         </header>
 
         <label>
-          {isTags ? 'Tags, separated by commas' : 'Notebook name'}
+          {isTags ? 'Tags, separated by commas' : nameLabel}
           <input
             autoFocus
             value={value}
             onChange={(event) => onChangeValue(event.target.value)}
-            placeholder={isTags ? 'ideas, personal, inspiration' : 'A home for your thoughts'}
+            placeholder={isTags ? 'ideas, personal, inspiration' : namePlaceholder}
           />
         </label>
 

@@ -81,6 +81,14 @@ export const openWorkspace = (path) =>
 /** Leaves workspace mode and returns to the app's local library. */
 export const closeWorkspace = () => requestJson(API.workspaceClose, {method: 'POST'});
 
+/** Renames a file or folder inside the open workspace. */
+export const renameWorkspacePath = (relPath, name) =>
+  requestJson(API.workspaceRename, {method: 'POST', body: {path: relPath, name}});
+
+/** Permanently deletes a file or folder inside the open workspace. */
+export const deleteWorkspacePath = (relPath) =>
+  requestJson(API.workspaceDelete, {method: 'POST', body: {path: relPath}});
+
 /**
  * Browser/dev fallback for the native picker. The desktop app normally uses the
  * preload bridge instead; this endpoint exists for parity when running in a tab.

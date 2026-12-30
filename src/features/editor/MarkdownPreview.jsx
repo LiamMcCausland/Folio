@@ -15,6 +15,7 @@ import Mermaid from './Mermaid.jsx';
 import remarkWikiLinks from './wikiLinkRemark.js';
 import {resolveImageSource, resolveWikiEmbedSource} from '../../shared/ui.js';
 import {parseFrontmatter} from '../../shared/frontmatter.js';
+import {parseTaskLine} from '../../shared/tasks.js';
 
 const isMermaidBlock = (className) => /language-mermaid/.test(className || '');
 
@@ -25,11 +26,33 @@ const isMermaidBlock = (className) => /language-mermaid/.test(className || '');
  *   hasWorkspace: boolean,
  *   theme: string,
  *   resolveWikiTarget?: (target: string) => any,
- *   onOpenWikiLink?: (target: string) => void
+ *   onOpenWikiLink?: (target: string) => void,
+ *   onToggleTask?: (lineIndex: number, completed: boolean) => void
  * }} props
  */
-export default function MarkdownPreview({body, noteId, hasWorkspace, theme, resolveWikiTarget, onOpenWikiLink}) {
+export default function MarkdownPreview({body, noteId, hasWorkspace, theme, resolveWikiTarget, onOpenWikiLink, onToggleTask}) {
+  const taskLineIndexes = String(body || '')
+    .split('\n')
+    .map((line, index) => (parseTaskLine(line) ? index : null))
+    .filter((index) => index !== null);
+  let taskCheckboxIndex = 0;
   const components = {
+    input: ({type, checked, disabled: _disabled, ...inputProps}) => {
+      if (type === 'checkbox') {
+        const lineIndex = taskLineIndexes[taskCheckboxIndex++];
+        return (
+          <input
+            type="checkbox"
+            checked={Boolean(checked)}
+            aria-label="Toggle task"
+            onChange={(event) => {
+              if (lineIndex !== undefined) onToggleTask?.(lineIndex, event.target.checked);
+            }}
+          />
+        );
+      }
+      return <input type={type} {...inputProps} />;
+    },
     a: ({children, href, ...linkProps}) => {
       if (href && href.startsWith('#wiki/')) {
         const target = decodeURIComponent(href.slice('#wiki/'.length));

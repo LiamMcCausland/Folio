@@ -5,7 +5,7 @@
  * It is intentionally presentational. App owns the selected filter and the
  * workspace state; this component derives counts from the active note list.
  */
-import React from 'react';
+import React, {useState} from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -15,6 +15,8 @@ import {
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
+  Copy,
+  FilePlus,
   FileText,
   Folder,
   FolderOpen,
@@ -23,6 +25,7 @@ import {
   LayoutGrid,
   ListChecks,
   PanelLeft,
+  Pencil,
   Pin,
   Plus,
   Search,
@@ -32,6 +35,7 @@ import {
 } from 'lucide-react';
 import IconButton from '../../components/IconButton.jsx';
 import PanelResizeHandle from '../../components/PanelResizeHandle.jsx';
+import ContextMenu from '../../components/ContextMenu.jsx';
 import {STATUSES, STATUS_COLORS} from '../../shared/ui.js';
 import {STATUS_ICONS} from '../../shared/icons.js';
 
@@ -53,7 +57,7 @@ function NavItem({icon: Icon, label, filter, currentFilter, count, statusColor, 
 }
 
 /** Recursive notebook row with expand/collapse control. */
-function NotebookBranch({notebook, depth, notebooks, activeNotes, collapsed, currentFilter, selectedId, notebookColor, onToggleCollapse, onChoose, onOpenNote}) {
+function NotebookBranch({notebook, depth, notebooks, activeNotes, collapsed, currentFilter, selectedId, notebookColor, onToggleCollapse, onChoose, onOpenNote, onOpenContextMenu}) {
   const children = notebooks.filter((candidate) => candidate.parent === notebook.id);
   const directNotes = activeNotes
     .filter((note) => note.notebook === notebook.id)
@@ -66,7 +70,11 @@ function NotebookBranch({notebook, depth, notebooks, activeNotes, collapsed, cur
 
   return (
     <React.Fragment key={notebook.id}>
-      <div className={isActive ? 'book-row active' : 'book-row'} style={{paddingLeft: 12 + depth * 14}}>
+      <div
+        className={isActive ? 'book-row active' : 'book-row'}
+        style={{paddingLeft: 12 + depth * 14}}
+        onContextMenu={(event) => onOpenContextMenu(event, 'notebook', notebook)}
+      >
         <button
           className="chevron"
           aria-label={'Toggle ' + notebook.name}
@@ -100,6 +108,7 @@ function NotebookBranch({notebook, depth, notebooks, activeNotes, collapsed, cur
               onToggleCollapse={onToggleCollapse}
               onChoose={onChoose}
               onOpenNote={onOpenNote}
+              onOpenContextMenu={onOpenContextMenu}
             />
           ))}
           {directNotes.map((note) => (
@@ -107,6 +116,7 @@ function NotebookBranch({notebook, depth, notebooks, activeNotes, collapsed, cur
               key={note.id}
               className={selectedId === note.id ? 'book-row note-row active' : 'book-row note-row'}
               style={{paddingLeft: 12 + (depth + 1) * 14}}
+              onContextMenu={(event) => onOpenContextMenu(event, 'note', note)}
             >
               <span className="chevron" />
               <button
@@ -154,7 +164,14 @@ function NotebookBranch({notebook, depth, notebooks, activeNotes, collapsed, cur
  *   minWidth: number,
  *   maxWidth: number,
  *   onResize: (width: number) => void,
- *   taskCounts?: {today: number, overdue: number, upcoming: number, open: number}
+ *   taskCounts?: {today: number, overdue: number, upcoming: number, open: number},
+ *   onRenameNote?: (note: any) => void,
+ *   onDeleteNote?: (note: any) => void,
+ *   onDuplicateNote?: (note: any) => void,
+ *   onRenameNotebook?: (notebook: any) => void,
+ *   onDeleteNotebook?: (notebook: any) => void,
+ *   onNewNoteIn?: (notebook: any) => void,
+ *   onNewNotebookIn?: (notebook: any) => void
  * }} props
  */
 export default function Sidebar({
@@ -188,7 +205,46 @@ export default function Sidebar({
   maxWidth,
   onResize,
   taskCounts = {},
+  onRenameNote,
+  onDeleteNote,
+  onDuplicateNote,
+  onRenameNotebook,
+  onDeleteNotebook,
+  onNewNoteIn,
+  onNewNotebookIn,
 }) {
+  const [contextMenu, setContextMenu] = useState(null);
+  const openContextMenu = (event, kind, item) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setContextMenu({x: event.clientX, y: event.clientY, kind, item});
+  };
+  const contextItems = !contextMenu
+    ? []
+    : contextMenu.kind === 'note'
+      ? [
+          {label: 'Open', icon: FileText, onClick: () => onOpenNote(contextMenu.item)},
+          {label: 'Rename…', icon: Pencil, onClick: () => onRenameNote?.(contextMenu.item)},
+          {label: 'Duplicate', icon: Copy, onClick: () => onDuplicateNote?.(contextMenu.item)},
+          {type: 'divider'},
+          {label: 'Delete', icon: Trash2, danger: true, onClick: () => onDeleteNote?.(contextMenu.item)},
+        ]
+      : (() => {
+          const notebook = contextMenu.item;
+          const isRoot = notebook.id === '.';
+          const items = [
+            {label: 'New note here', icon: FilePlus, onClick: () => onNewNoteIn?.(notebook)},
+            {label: 'New notebook here', icon: FolderPlus, onClick: () => onNewNotebookIn?.(notebook)},
+          ];
+          if (!isRoot) {
+            items.push(
+              {type: 'divider'},
+              {label: 'Rename…', icon: Pencil, onClick: () => onRenameNotebook?.(notebook)},
+              {label: 'Delete', icon: Trash2, danger: true, onClick: () => onDeleteNotebook?.(notebook)},
+            );
+          }
+          return items;
+        })();
   const tags = [...new Set(activeNotes.flatMap((note) => note.tags))].sort();
   const pinnedCount = activeNotes.filter((note) => note.pinned).length;
   const topLevelNotebooks = notebooks.filter((notebook) => !notebook.parent);
@@ -250,6 +306,7 @@ export default function Sidebar({
             onToggleCollapse={onToggleNotebookCollapse}
             onChoose={onChooseFilter}
             onOpenNote={onOpenNote}
+            onOpenContextMenu={openContextMenu}
           />
         ))}
 
@@ -331,6 +388,15 @@ export default function Sidebar({
           </div>
         )}
       </footer>
+
+      {contextMenu && (
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          items={contextItems}
+          onClose={() => setContextMenu(null)}
+        />
+      )}
 
       <PanelResizeHandle label="Resize sidebar" width={width} minWidth={minWidth} maxWidth={maxWidth} onResize={onResize} />
     </aside>

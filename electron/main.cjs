@@ -9,9 +9,10 @@
  */
 const {app, BrowserWindow, session, Menu, dialog, ipcMain} = require('electron');
 const path = require('node:path');
+const {readFile} = require('node:fs/promises');
 const {pathToFileURL} = require('node:url');
 const {randomUUID} = require('node:crypto');
-const {DIALOG_PICK_FOLDER} = require('./ipcChannels.cjs');
+const {DIALOG_PICK_FOLDER, DIALOG_IMPORT_MARKDOWN, MENU_ACTION} = require('./ipcChannels.cjs');
 
 // --- Window constants -------------------------------------------------------
 // Values chosen to match the in-app layout: the dark background avoids a white
@@ -58,6 +59,34 @@ async function showFolderPicker() {
     : await dialog.showOpenDialog(options);
 
   return result.canceled || !result.filePaths.length ? null : result.filePaths[0];
+}
+
+/** Opens a native picker and returns the selected Markdown files as text. */
+async function showImportMarkdownDialog() {
+  const options = {
+    properties: ['openFile', 'multiSelections'],
+    filters: [{name: 'Markdown', extensions: ['md', 'markdown', 'txt']}],
+  };
+  const result = mainWindow
+    ? await dialog.showOpenDialog(mainWindow, options)
+    : await dialog.showOpenDialog(options);
+  if (result.canceled) return [];
+  const sources = [];
+  for (const filePath of result.filePaths.slice(0, 100)) {
+    try {
+      sources.push({name: path.basename(filePath), text: await readFile(filePath, 'utf8')});
+    } catch {
+      // Ignore unreadable files and return the rest.
+    }
+  }
+  return sources;
+}
+
+/** Sends an application menu command to the renderer. */
+function sendMenuAction(action) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(MENU_ACTION, action);
+  }
 }
 
 // --- Window creation --------------------------------------------------------
@@ -151,6 +180,7 @@ if (!app.requestSingleInstanceLock()) {
       // The server has no dialog access of its own, so inject the picker.
       serverModule.setFolderPicker(showFolderPicker);
       ipcMain.handle(DIALOG_PICK_FOLDER, showFolderPicker);
+      ipcMain.handle(DIALOG_IMPORT_MARKDOWN, showImportMarkdownDialog);
 
       await new Promise((resolve, reject) => {
         server.once('error', reject);
@@ -183,12 +213,40 @@ if (!app.requestSingleInstanceLock()) {
             {role: 'quit'},
           ],
         });
-      } else {
-        template.push({
-          label: 'File',
-          submenu: [{role: 'quit'}],
-        });
       }
+      const fileSubmenu = [
+        {
+          label: 'New Note',
+          accelerator: 'CmdOrCtrl+N',
+          registerAccelerator: false,
+          click: () => sendMenuAction('new-note'),
+        },
+        {
+          label: 'New Daily Note',
+          accelerator: 'CmdOrCtrl+Shift+D',
+          registerAccelerator: false,
+          click: () => sendMenuAction('daily-note'),
+        },
+        {
+          label: 'Quick Switcher…',
+          accelerator: 'CmdOrCtrl+P',
+          registerAccelerator: false,
+          click: () => sendMenuAction('quick-switcher'),
+        },
+        {type: 'separator'},
+        {label: 'Open Folder…', click: () => sendMenuAction('open-folder')},
+        {
+          label: 'Import Markdown…',
+          accelerator: 'CmdOrCtrl+Shift+I',
+          click: () => sendMenuAction('import-markdown'),
+        },
+        {type: 'separator'},
+        {label: 'Export Current Note as Markdown…', click: () => sendMenuAction('export-note')},
+        {label: 'Export Backup (JSON)…', click: () => sendMenuAction('export-backup')},
+        {type: 'separator'},
+        process.platform === 'darwin' ? {role: 'close'} : {role: 'quit'},
+      ];
+      template.push({label: 'File', submenu: fileSubmenu});
       template.push({role: 'editMenu'}, {role: 'viewMenu'}, {role: 'windowMenu'});
       Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 

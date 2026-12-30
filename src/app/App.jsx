@@ -31,7 +31,7 @@ import {
   setTaskCompletedInBody,
   setTaskDueInBody,
 } from './../shared/tasks.js';
-import {openWorkspace, pickFolderViaApi, fetchWorkspaces, closeWorkspace, fetchLibrary, fetchUiState, saveUiState, uploadWorkspaceImage} from './../shared/api.js';
+import {openWorkspace, pickFolderViaApi, fetchWorkspaces, closeWorkspace, fetchLibrary, fetchUiState, saveUiState, uploadWorkspaceImage, renameWorkspacePath, deleteWorkspacePath} from './../shared/api.js';
 
 const NARROW_WINDOW_MAX_WIDTH = 850;
 const MIN_EDITOR_WIDTH = 360;
@@ -43,6 +43,8 @@ const MAX_SIDEBAR_WIDTH = 420;
 const MIN_NOTE_LIST_WIDTH = 200;
 const MAX_NOTE_LIST_WIDTH = 480;
 const DUPLICATE_TITLE_SUFFIX = ' (copy)';
+
+const isUnderPath = (value, base) => value === base || value.startsWith(base + '/');
 
 /** Tracks the edit → split → preview → edit cycle used by the toolbar and ⌘E. */
 function nextEditorMode(mode) {
@@ -69,6 +71,7 @@ export default function App() {
   const [modal, setModal] = useState(null);
   const [modalValue, setModalValue] = useState('');
   const [modalParent, setModalParent] = useState('');
+  const [modalTarget, setModalTarget] = useState(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(
     () => localStorage.getItem('sidebarOpen') !== 'false',
   );
@@ -100,6 +103,7 @@ export default function App() {
   const isExclusiveOperation = useRef(false);
   // Prevents the persistence effect from overwriting saved state before it loads.
   const uiStateLoaded = useRef(false);
+  const menuActionRef = useRef(null);
 
   // --- Library persistence (loading, autosave, revisions) ---
   function applyStoredPreferences(preferences) {
@@ -301,6 +305,45 @@ export default function App() {
     setNoteMenuOpen(false);
   }
 
+  function newNoteInNotebook(notebook) {
+    if (isExclusiveOperation.current || !notebook) return;
+    const createdNote = {
+      id: uid(),
+      title: 'Untitled note',
+      body: '',
+      notebook: notebook.id,
+      tags: [],
+      status: 'Active',
+      pinned: false,
+      trashed: false,
+      created: stamp(),
+      updated: stamp(),
+    };
+    change((current) => ({...current, notes: [createdNote, ...current.notes]}));
+    setFilter({kind: 'notebook', id: notebook.id});
+    setQuery('');
+    setSelectedId(createdNote.id);
+    setMode('edit');
+    setNoteMenuOpen(false);
+  }
+
+  function duplicateSpecificNote(noteToCopy) {
+    if (!noteToCopy) return;
+    const copy = {
+      ...noteToCopy,
+      id: uid(),
+      title: noteToCopy.title + DUPLICATE_TITLE_SUFFIX,
+      created: stamp(),
+      updated: stamp(),
+      trashed: false,
+    };
+    change((current) => ({...current, notes: [copy, ...current.notes]}));
+    setFilter({kind: 'notebook', id: noteToCopy.notebook});
+    setQuery('');
+    setSelectedId(copy.id);
+    setNoteMenuOpen(false);
+  }
+
   function patchNote(fields) {
     change((current) => ({
       ...current,
@@ -433,6 +476,13 @@ export default function App() {
     );
   }
 
+  function togglePreviewTask(lineIndex, completed) {
+    if (!note) return;
+    updateTaskBody(note.id, lineIndex, (body) =>
+      setTaskCompletedInBody(body, lineIndex, completed),
+    );
+  }
+
   function setTaskDue(task, dueDate) {
     updateTaskBody(task.noteId, task.lineIndex, (body) =>
       setTaskDueInBody(body, task.lineIndex, dueDate),
@@ -532,42 +582,187 @@ export default function App() {
     }
   }
 
+  // --- File and folder operations (sidebar context menu) ---
+  async function renameNoteTarget(noteToRename, newName) {
+    const name = String(newName || '').trim();
+    if (!noteToRename || !name) return;
+    if (workspace && /\.(md|markdown)$/i.test(noteToRename.id)) {
+      try {
+        await flush();
+        const {data, revision} = await renameWorkspacePath(noteToRename.id, name);
+        replaceLibrary(data.library, revision);
+        if (selectedId === noteToRename.id) setSelectedId(data.path);
+      } catch (renameError) {
+        setError(renameError.message || 'Could not rename note');
+        throw renameError;
+      }
+      return;
+    }
+    const cleanTitle = name.replace(/\.(md|markdown)$/i, '');
+    change((current) => ({
+      ...current,
+      notes: current.notes.map((candidate) =>
+        candidate.id === noteToRename.id ? {...candidate, title: cleanTitle, updated: stamp()} : candidate,
+      ),
+    }));
+  }
+
+  async function renameNotebookTarget(notebook, newName) {
+    const name = String(newName || '').trim();
+    if (!notebook || !name) return;
+    const oldId = notebook.id;
+    if (workspace && oldId !== '.') {
+      try {
+        await flush();
+        const {data, revision} = await renameWorkspacePath(oldId, name);
+        const newId = data.path;
+        replaceLibrary(data.library, revision);
+        if (filter.kind === 'notebook' && isUnderPath(filter.id, oldId)) {
+          setFilter({kind: 'notebook', id: newId + filter.id.slice(oldId.length)});
+        }
+        setSelectedId((previous) =>
+          previous && isUnderPath(previous, oldId) ? newId + previous.slice(oldId.length) : previous,
+        );
+      } catch (renameError) {
+        setError(renameError.message || 'Could not rename folder');
+        throw renameError;
+      }
+      return;
+    }
+    change((current) => ({
+      ...current,
+      notebooks: current.notebooks.map((book) =>
+        book.id === oldId ? {...book, name} : book,
+      ),
+    }));
+  }
+
+  async function deleteNoteTarget(noteToDelete) {
+    if (!noteToDelete) return;
+    const label = noteToDelete.title || 'this note';
+    if (!confirm('Delete “' + label + '”? This permanently removes it and cannot be undone.')) return;
+    if (workspace && /\.(md|markdown)$/i.test(noteToDelete.id)) {
+      try {
+        await flush();
+        const {data, revision} = await deleteWorkspacePath(noteToDelete.id);
+        replaceLibrary(data.library, revision);
+        if (selectedId === noteToDelete.id) {
+          setSelectedId(data.library.notes.find((candidate) => !candidate.trashed)?.id || null);
+        }
+      } catch (deleteError) {
+        setError(deleteError.message || 'Could not delete note');
+      }
+      return;
+    }
+    change((current) => ({
+      ...current,
+      notes: current.notes.filter((candidate) => candidate.id !== noteToDelete.id),
+    }));
+    setModal(null);
+  }
+
+  async function deleteNotebookTarget(notebook) {
+    if (!notebook || notebook.id === '.') return;
+    const oldId = notebook.id;
+    const affectedNotes = db.notes.filter(
+      (candidate) =>
+        candidate.notebook === oldId ||
+        isUnderPath(candidate.notebook, oldId) ||
+        isUnderPath(candidate.id, oldId),
+    );
+    const label = notebook.name;
+    const countLabel = affectedNotes.length
+      ? ' and its ' + affectedNotes.length + (affectedNotes.length === 1 ? ' note' : ' notes')
+      : '';
+    if (!confirm('Delete folder “' + label + '”' + countLabel + '? This permanently removes it and cannot be undone.')) return;
+
+    if (workspace) {
+      try {
+        await flush();
+        const {data, revision} = await deleteWorkspacePath(oldId);
+        replaceLibrary(data.library, revision);
+        const filterAffected =
+          filter.kind === 'notebook' && (filter.id === oldId || isUnderPath(filter.id, oldId));
+        if (filterAffected) setFilter({kind: 'all'});
+        if (selectedId && (affectedNotes.some((item) => item.id === selectedId) || isUnderPath(selectedId, oldId))) {
+          setSelectedId(data.library.notes.find((candidate) => !candidate.trashed)?.id || null);
+        }
+      } catch (deleteError) {
+        setError(deleteError.message || 'Could not delete folder');
+      }
+      return;
+    }
+
+    const removedBookIds = new Set([oldId]);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const book of db.notebooks) {
+        if (book.parent && removedBookIds.has(book.parent) && !removedBookIds.has(book.id)) {
+          removedBookIds.add(book.id);
+          grew = true;
+        }
+      }
+    }
+    const removedNoteIds = new Set(
+      db.notes.filter((candidate) => removedBookIds.has(candidate.notebook)).map((candidate) => candidate.id),
+    );
+    change((current) => ({
+      ...current,
+      notebooks: current.notebooks.filter((book) => !removedBookIds.has(book.id)),
+      notes: current.notes.filter((candidate) => !removedNoteIds.has(candidate.id)),
+    }));
+    if (filter.kind === 'notebook' && removedBookIds.has(filter.id)) setFilter({kind: 'all'});
+    if (selectedId && removedNoteIds.has(selectedId)) setSelectedId(null);
+  }
+
   // --- Modal and formatting helpers ---
-  function openEditModal(type, initialValue = '', parentId = '') {
+  function openEditModal(type, initialValue = '', parentId = '', target = null) {
     setModalValue(initialValue);
     setModalParent(parentId);
+    setModalTarget(target);
     setModal(type);
     setNoteMenuOpen(false);
   }
 
-  function submitEditModal(event) {
+  async function submitEditModal(event) {
     event.preventDefault();
     if (!modalValue.trim()) return;
+    const value = modalValue.trim();
 
     if (modal === 'notebook') {
       change((current) => ({
         ...current,
         notebooks: [
           ...current.notebooks,
-          {id: uid(), name: modalValue.trim(), parent: modalParent || null},
+          {id: uid(), name: value, parent: modalParent || null},
         ],
       }));
-    }
-
-    if (modal === 'rename') {
-      change((current) => ({
-        ...current,
-        notebooks: current.notebooks.map((book) =>
-          book.id === filter.id ? {...book, name: modalValue.trim()} : book,
-        ),
-      }));
+      setModal(null);
+      return;
     }
 
     if (modal === 'tags') {
       patchNote({tags: [...new Set(modalValue.split(',').map((tag) => tag.trim()).filter(Boolean))]});
+      setModal(null);
+      return;
     }
 
-    setModal(null);
+    try {
+      if (modal === 'rename-note') {
+        if (modalTarget) await renameNoteTarget(modalTarget, value);
+        setModal(null);
+      } else if (modal === 'rename-folder') {
+        if (modalTarget) await renameNotebookTarget(modalTarget, value);
+        setModal(null);
+      } else if (modal === 'rename') {
+        const target = db.notebooks.find((book) => book.id === filter.id);
+        if (target) await renameNotebookTarget(target, value);
+        setModal(null);
+      }
+    } catch {
+      // Error message is already surfaced by the operation; keep the modal open.
+    }
   }
 
   function formatSelection(before, after = '') {
@@ -593,32 +788,50 @@ export default function App() {
   }
 
   // --- Import, export and restore ---
+  function importMarkdownSources(sources) {
+    if (!sources?.length || !db?.notebooks.length) return;
+    const importedNotes = sources.map(({name, text}) => ({
+      id: uid(),
+      title: String(name || 'Untitled.md').replace(/\.(md|markdown|txt)$/i, ''),
+      body: String(text ?? ''),
+      notebook: filter.kind === 'notebook' ? filter.id : db.notebooks[0].id,
+      tags: [],
+      status: 'Active',
+      pinned: false,
+      trashed: false,
+      created: stamp(),
+      updated: stamp(),
+    }));
+    change((current) => ({...current, notes: [...importedNotes, ...current.notes]}));
+    setFilter({kind: 'all'});
+    setQuery('');
+    setSelectedId(importedNotes[0]?.id);
+  }
+
   async function importMarkdownFiles(event) {
     try {
       const files = [...event.target.files];
-      const importedNotes = await Promise.all(
-        files.map(async (file) => ({
-          id: uid(),
-          title: file.name.replace(/\.(md|markdown|txt)$/i, ''),
-          body: await file.text(),
-          notebook: filter.kind === 'notebook' ? filter.id : db.notebooks[0].id,
-          tags: [],
-          status: 'Active',
-          pinned: false,
-          trashed: false,
-          created: stamp(),
-          updated: stamp(),
-        })),
+      const sources = await Promise.all(
+        files.map(async (file) => ({name: file.name, text: await file.text()})),
       );
-
-      change((current) => ({...current, notes: [...importedNotes, ...current.notes]}));
-      setFilter({kind: 'all'});
-      setQuery('');
-      setSelectedId(importedNotes[0]?.id);
+      importMarkdownSources(sources);
     } catch (importError) {
-      setError(importError.message);
+      setError(importError.message || 'Could not import Markdown');
     }
     event.target.value = '';
+  }
+
+  async function importMarkdownFromDialog() {
+    if (window.folio?.importMarkdown) {
+      try {
+        const sources = await window.folio.importMarkdown();
+        importMarkdownSources(sources || []);
+      } catch (importError) {
+        setError(importError.message || 'Could not import Markdown');
+      }
+      return;
+    }
+    importInputRef.current?.click();
   }
 
   function exportNoteMarkdown() {
@@ -626,6 +839,15 @@ export default function App() {
     const safeTitle = (note.title || 'note').replace(/[/\\]/g, '-');
     downloadFile(safeTitle + '.md', note.body, 'text/markdown');
     setNoteMenuOpen(false);
+  }
+
+  function exportBackup() {
+    if (!db) return;
+    downloadFile(
+      'folio-backup-' + new Date().toISOString().slice(0, 10) + '.json',
+      JSON.stringify(db, null, 2),
+      'application/json',
+    );
   }
 
   async function restoreBackup(event) {
@@ -674,6 +896,39 @@ export default function App() {
     chooseFilter({kind: 'all'});
     setSelectedId(copy.id);
   }
+
+  useEffect(() => {
+    if (!window.folio?.onMenuAction) return;
+    window.folio.onMenuAction((action) => menuActionRef.current?.(action));
+  }, []);
+
+  menuActionRef.current = (action) => {
+    switch (action) {
+      case 'new-note':
+        newNote();
+        break;
+      case 'daily-note':
+        openDailyNote();
+        break;
+      case 'quick-switcher':
+        setQuickSwitcherOpen(true);
+        break;
+      case 'import-markdown':
+        importMarkdownFromDialog();
+        break;
+      case 'export-note':
+        exportNoteMarkdown();
+        break;
+      case 'export-backup':
+        exportBackup();
+        break;
+      case 'open-folder':
+        openFolder();
+        break;
+      default:
+        break;
+    }
+  };
 
   // --- Loading and error states ---
   if (!db) {
@@ -743,7 +998,7 @@ export default function App() {
         workspace={workspace}
         recents={recentWorkspaces}
         isWorkspaceMenuOpen={isWorkspaceMenuOpen}
-        onShowSidebar={() => setIsSidebarOpen(true)}
+        onShowSidebar={() => setIsSidebarOpen(false)}
         onChooseFilter={chooseFilter}
         onToggleNotebookCollapse={(notebookId) =>
           setCollapsedNotebooks((current) => ({...current, [notebookId]: !current[notebookId]}))
@@ -765,6 +1020,13 @@ export default function App() {
         onSwitchWorkspace={switchWorkspace}
         onSwitchLocal={switchToLocalLibrary}
         onOpenSettings={() => setSettingsOpen(true)}
+        onRenameNote={(target) => openEditModal('rename-note', target.title, '', target)}
+        onDeleteNote={deleteNoteTarget}
+        onDuplicateNote={duplicateSpecificNote}
+        onRenameNotebook={(target) => openEditModal('rename-folder', target.name, '', target)}
+        onDeleteNotebook={deleteNotebookTarget}
+        onNewNoteIn={newNoteInNotebook}
+        onNewNotebookIn={(target) => openEditModal('notebook', '', target.id)}
         taskCounts={countingTasks}
         width={effectiveSidebarWidth}
         minWidth={MIN_SIDEBAR_WIDTH}
@@ -803,7 +1065,7 @@ export default function App() {
           selectedId={selectedId}
           query={query}
           sort={sort}
-          canRenameNotebook={filter.kind === 'notebook'}
+          canRenameNotebook={filter.kind === 'notebook' && filter.id !== '.'}
           searchRef={searchInputRef}
           notebookById={(notebookId) => db.notebooks.find((book) => book.id === notebookId)}
           notebookColorFor={notebookColor}
@@ -856,6 +1118,7 @@ export default function App() {
         onOpenWikiLink={openWikiTarget}
         onOpenBacklink={(noteId) => openNote(db.notes.find((candidate) => candidate.id === noteId))}
         onPasteImage={pasteImageFile}
+        onTogglePreviewTask={togglePreviewTask}
       />
       )}
 
@@ -922,14 +1185,8 @@ export default function App() {
           onChangeTagColor={(tag, color) =>
             change((current) => ({...current, tagColors: {...current.tagColors, [tag]: color}}))
           }
-          onImport={() => importInputRef.current.click()}
-          onExport={() =>
-            downloadFile(
-              'folio-backup-' + new Date().toISOString().slice(0, 10) + '.json',
-              JSON.stringify(db, null, 2),
-              'application/json',
-            )
-          }
+          onImport={importMarkdownFromDialog}
+          onExport={exportBackup}
           onRestore={() => restoreInputRef.current.click()}
           onClose={() => setSettingsOpen(false)}
           dailyFolder={dailyFolder}

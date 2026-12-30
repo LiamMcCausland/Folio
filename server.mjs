@@ -1,6 +1,6 @@
 import http from 'node:http';
 import {randomUUID,createHash} from 'node:crypto';
-import {readFile,writeFile,mkdir,rename,readdir,stat} from 'node:fs/promises';
+import {readFile,writeFile,mkdir,rename,readdir,stat,rm} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const root=path.dirname(fileURLToPath(import.meta.url));
@@ -131,6 +131,60 @@ export const server=http.createServer(async(req,res)=>{
   let p;try{p=JSON.parse(body).path;}catch{return send(400,{error:'Invalid workspace request'});}
   await boot;await queue.catch(()=>{});
   try{const r=await openWorkspace(p);return send(200,r);}catch(e){return send(400,{error:e.message});}
+ }
+ if(url.pathname==='/api/workspace/rename'&&req.method==='POST'){
+  if(!req.headers['content-type']?.startsWith('application/json'))return send(415,{error:'JSON required'});
+  let body='';for await(const chunk of req){body+=chunk;if(Buffer.byteLength(body)>1e6)return send(413,{error:'Request too large'});}
+  let payload;try{payload=JSON.parse(body);}catch{return send(400,{error:'Invalid request'});}
+  await boot;await queue.catch(()=>{});if(!current)return send(404,{error:'No workspace open'});
+  const rel=String(payload.path||'').trim();const newName=String(payload.name||'').trim();
+  if(!rel||!newName)return send(400,{error:'Name is required'});
+  if(newName.includes('/')||newName.includes('\\')||newName==='.'||newName==='..')return send(400,{error:'Name cannot include path separators'});
+  const src=path.resolve(current.root,rel);
+  if(src===current.root||!src.startsWith(current.root+path.sep))return send(403,{error:'Forbidden'});
+  let st;try{st=await stat(src);}catch{return send(404,{error:'Not found'});}
+  let finalName=newName;
+  if(st.isFile()&&/\.(md|markdown)$/i.test(rel)&&!/\.(md|markdown)$/i.test(finalName))finalName+='.md';
+  const dest=path.join(path.dirname(src),finalName);
+  if(!dest.startsWith(current.root+path.sep))return send(403,{error:'Forbidden'});
+  if(dest.toLowerCase()!==src.toLowerCase()){try{await stat(dest);return send(409,{error:'A file or folder with that name already exists'});}catch{}}
+  if(dest!==src)await rename(src,dest);
+  const oldRel=rel.split('\\').join('/');
+  const newRel=path.relative(current.root,dest).split(path.sep).join('/');
+  const isDir=st.isDirectory();
+  const meta=await readMeta();
+  const mapKey=k=>k===oldRel?newRel:(isDir&&k.startsWith(oldRel+'/')?newRel+k.slice(oldRel.length):k);
+  if(meta.notes){const next={};for(const [k,v] of Object.entries(meta.notes)){const key=mapKey(k);let value=v;if(k===oldRel&&!isDir){value={...v};delete value.title;}next[key]=value;}meta.notes=next;}
+  if(meta.notebookColors&&isDir){const next={};for(const [k,v] of Object.entries(meta.notebookColors))next[mapKey(k)]=v;meta.notebookColors=next;}
+  await mkdir(path.dirname(metaFile(current.root)),{recursive:true});
+  await writeFile(metaFile(current.root)+'.tmp',JSON.stringify(meta,null,2),{mode:0o600});
+  await rename(metaFile(current.root)+'.tmp',metaFile(current.root));
+  revision=randomUUID();
+  const library=await buildLibrary();
+  return send(200,{ok:true,from:oldRel,path:newRel,isDir,library});
+ }
+ if(url.pathname==='/api/workspace/delete'&&req.method==='POST'){
+  if(!req.headers['content-type']?.startsWith('application/json'))return send(415,{error:'JSON required'});
+  let body='';for await(const chunk of req){body+=chunk;if(Buffer.byteLength(body)>1e6)return send(413,{error:'Request too large'});}
+  let payload;try{payload=JSON.parse(body);}catch{return send(400,{error:'Invalid request'});}
+  await boot;await queue.catch(()=>{});if(!current)return send(404,{error:'No workspace open'});
+  const rel=String(payload.path||'').trim();if(!rel)return send(400,{error:'Path is required'});
+  const src=path.resolve(current.root,rel);
+  if(src===current.root||!src.startsWith(current.root+path.sep))return send(403,{error:'Forbidden'});
+  let st;try{st=await stat(src);}catch{return send(404,{error:'Not found'});}
+  const isDir=st.isDirectory();
+  await rm(src,{recursive:isDir,force:true});
+  const oldRel=rel.split('\\').join('/');
+  const meta=await readMeta();
+  const removeKey=k=>k===oldRel||(isDir&&k.startsWith(oldRel+'/'));
+  if(meta.notes){const next={};for(const [k,v] of Object.entries(meta.notes)){if(!removeKey(k))next[k]=v;}meta.notes=next;}
+  if(meta.notebookColors){const next={};for(const [k,v] of Object.entries(meta.notebookColors)){if(!removeKey(k))next[k]=v;}meta.notebookColors=next;}
+  await mkdir(path.dirname(metaFile(current.root)),{recursive:true});
+  await writeFile(metaFile(current.root)+'.tmp',JSON.stringify(meta,null,2),{mode:0o600});
+  await rename(metaFile(current.root)+'.tmp',metaFile(current.root));
+  revision=randomUUID();
+  const library=await buildLibrary();
+  return send(200,{ok:true,path:oldRel,isDir,library});
  }
  if(url.pathname==='/api/workspace/attachment'&&req.method==='POST'){
   await boot;if(!current)return send(404,{error:'No workspace open'});

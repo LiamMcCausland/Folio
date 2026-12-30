@@ -82,7 +82,8 @@ const FORMAT_ACTIONS = [
  *   resolveWikiTarget?: (target: string) => any,
  *   onOpenWikiLink?: (target: string) => void,
  *   onOpenBacklink?: (noteId: string) => void,
- *   onPasteImage?: (file: File) => Promise<string>
+ *   onPasteImage?: (file: File) => Promise<string>,
+ *   onTogglePreviewTask?: (lineIndex: number, completed: boolean) => void
  * }} props
  */
 export default function EditorPane({
@@ -113,6 +114,7 @@ export default function EditorPane({
   onOpenWikiLink,
   onOpenBacklink,
   onPasteImage,
+  onTogglePreviewTask,
 }) {
   const [showBacklinks, setShowBacklinks] = useState(true);
   if (!note) {
@@ -295,6 +297,7 @@ export default function EditorPane({
               theme={theme}
               resolveWikiTarget={resolveWikiTarget}
               onOpenWikiLink={onOpenWikiLink}
+              onToggleTask={onTogglePreviewTask}
             />
           </div>
         )}
