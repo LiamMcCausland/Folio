@@ -63,7 +63,8 @@ A self-contained local library is also available for notes that don't belong to 
 - **Conflict-safe autosave** — revision-checked saves prevent a stale window from overwriting newer edits.
 - **Tasks** — checkbox tasks with `📅 YYYY-MM-DD` / `due:: YYYY-MM-DD` due dates, sidebar Today/Overdue/Upcoming views, date pickers, and interactive preview checkboxes.
 - **Daily notes & templates** — open or create today's journal note (or any date from the Calendar) from a template with `{{date}}`, `{{time}}`, `{{title}}`, `{{yesterday}}` and `{{tomorrow}}` variables.
-- **Calendar** — month view of dated notes and tasks; click a day to open or create its daily note.
+- **Calendar** — month view of dated notes and tasks; click a day to open or create its daily note. Shortcut: `Cmd/Ctrl+Shift+C`.
+- **Graph view** — interactive force-directed graph of notes and wiki links with drag, pan, zoom, search highlighting and isolated-note toggle. Shortcut: `Cmd/Ctrl+G`.
 - **Version history** — automatic local snapshots per note with a timeline, line diff against current content, and one-click restore. Snapshots live in app data, never in your workspace.
 - **Board** — kanban columns over note statuses with drag-and-drop and tag filtering.
 - **Properties** — edit YAML frontmatter in a form; frontmatter is hidden from the preview.
@@ -73,7 +74,7 @@ A self-contained local library is also available for notes that don't belong to 
 - **Persistent state** — vim toggle, editor mode, theme, open note and panel layout are restored between launches.
 - **Private by design** — the local server binds to `127.0.0.1` with a per-launch token, the renderer is sandboxed, and there is no telemetry.
 
-Keyboard shortcuts: `Cmd/Ctrl+N` new note · `Cmd/Ctrl+K` search · `Cmd/Ctrl+E` cycle editor modes · `Cmd/Ctrl+S` save now.
+Keyboard shortcuts: `Cmd/Ctrl+N` new note · `Cmd/Ctrl+K` search · `Cmd/Ctrl+P` quick switcher · `Cmd/Ctrl+Shift+D` daily note · `Cmd/Ctrl+Shift+C` calendar · `Cmd/Ctrl+G` graph · `Cmd/Ctrl+E` cycle editor modes · `Cmd/Ctrl+S` save now.
 
 ## Technology stack
 

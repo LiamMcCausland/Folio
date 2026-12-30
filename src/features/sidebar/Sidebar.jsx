@@ -25,6 +25,7 @@ import {
   HardDrive,
   LayoutGrid,
   ListChecks,
+  Network,
   PanelLeft,
   Pencil,
   Pin,
@@ -278,6 +279,7 @@ export default function Sidebar({
           <NavItem icon={Pin} label="Pinned notes" filter={{kind: 'pinned'}} currentFilter={filter} count={pinnedCount} onChoose={onChooseFilter} />
           <NavItem icon={LayoutGrid} label="Board" filter={{kind: 'board'}} currentFilter={filter} onChoose={onChooseFilter} />
           <NavItem icon={Calendar} label="Calendar" filter={{kind: 'calendar'}} currentFilter={filter} onChoose={onChooseFilter} />
+          <NavItem icon={Network} label="Graph" filter={{kind: 'graph'}} currentFilter={filter} onChoose={onChooseFilter} />
           <button className="nav-item" onClick={onOpenDailyNote}>
             <CalendarDays size={17} />
             <span>Daily note</span>

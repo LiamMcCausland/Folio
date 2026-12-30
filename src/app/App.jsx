@@ -13,6 +13,7 @@ import NoteListPanel from './../features/notes/NoteListPanel.jsx';
 import TaskListPanel from './../features/notes/TaskListPanel.jsx';
 import BoardPanel from './../features/notes/BoardPanel.jsx';
 import CalendarPanel from './../features/notes/CalendarPanel.jsx';
+import GraphPanel from './../features/notes/GraphPanel.jsx';
 import HistoryPanel from './../features/editor/HistoryPanel.jsx';
 import EditorPane from './../features/editor/EditorPane.jsx';
 import EditModal from './../features/modals/EditModal.jsx';
@@ -228,6 +229,22 @@ export default function App() {
           if (event.shiftKey) {
             event.preventDefault();
             openDailyNote();
+          }
+          break;
+        case 'g':
+          event.preventDefault();
+          setFilter({kind: 'graph'});
+          setQuery('');
+          setNoteMenuOpen(false);
+          setQuickSwitcherOpen(false);
+          break;
+        case 'c':
+          if (event.shiftKey) {
+            event.preventDefault();
+            setFilter({kind: 'calendar'});
+            setQuery('');
+            setNoteMenuOpen(false);
+            setQuickSwitcherOpen(false);
           }
           break;
         case 'e':
@@ -1022,7 +1039,7 @@ export default function App() {
 
   return (
     <div
-      className={'app ' + (isSidebarOpen ? '' : 'hide-sidebar ') + (isNoteListOpen ? '' : 'hide-list') + (filter.kind === 'board' || filter.kind === 'calendar' ? ' show-board' : '')}
+      className={'app ' + (isSidebarOpen ? '' : 'hide-sidebar ') + (isNoteListOpen ? '' : 'hide-list') + (filter.kind === 'board' || filter.kind === 'calendar' || filter.kind === 'graph' ? ' show-board' : '')}
       style={{
         // Cap the stored widths against the viewport so a narrow window still
         // leaves room for the editor.
@@ -1080,7 +1097,16 @@ export default function App() {
         onResize={setSidebarWidth}
       />
 
-      {filter.kind === 'calendar' ? (
+      {filter.kind === 'graph' ? (
+        <GraphPanel
+          notes={activeNotes}
+          selectedId={selectedId}
+          notebookById={(notebookId) => db.notebooks.find((book) => book.id === notebookId)}
+          notebookColorFor={notebookColor}
+          onOpenNote={openNote}
+          onToggleSidebar={() => setIsSidebarOpen((open) => !open)}
+        />
+      ) : filter.kind === 'calendar' ? (
         <CalendarPanel
           notes={activeNotes}
           tasks={allTasks}
@@ -1142,7 +1168,7 @@ export default function App() {
         />
       )}
 
-      {filter.kind !== 'board' && filter.kind !== 'calendar' && (
+      {filter.kind !== 'board' && filter.kind !== 'calendar' && filter.kind !== 'graph' && (
       <EditorPane
         note={note}
         notebooks={db.notebooks}

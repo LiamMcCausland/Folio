@@ -183,6 +183,8 @@ export default function SettingsModal({
           <span>Search notes<kbd>⌘ / Ctrl K</kbd></span>
           <span>Quick switcher<kbd>⌘ / Ctrl P</kbd></span>
           <span>Daily note<kbd>⌘ / Ctrl ⇧ D</kbd></span>
+          <span>Calendar<kbd>⌘ / Ctrl ⇧ C</kbd></span>
+          <span>Graph view<kbd>⌘ / Ctrl G</kbd></span>
           <span>Switch editor mode<kbd>⌘ / Ctrl E</kbd></span>
           <span>Save now<kbd>⌘ / Ctrl S</kbd></span>
         </div>
